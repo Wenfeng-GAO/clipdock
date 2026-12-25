@@ -1,0 +1,64 @@
+ClipDock/Features/History/HistoryView.swift
+  s_b3f60349954b52::t_7a632f49436ef5 4-5,9-15,21,23,32-36,40-48,58-64,70,73,87,89,96-100
+ClipDock/Resources/en.lproj/Localizable.strings
+  s_b3f60349954b52::t_7a632f49436ef5 16-21
+ClipDock/Models/Migration/MigrationRunResult.swift
+  s_b3f60349954b52::t_7117a071b166ae 18,25,33
+ClipDock/Resources/zh-Hans.lproj/Localizable.strings
+  s_b3f60349954b52::t_7a632f49436ef5 16-21
+ClipDock/Services/Migration/VideoMigrationService.swift
+  s_b3f60349954b52::t_5ce2284c890609 29-38,73,83-100,102,111,115-116,123,168,174,180-183,187-195
+  s_b3f60349954b52::t_1f7c5aa7d627cc 196
+ClipDock/Models/Migration/MigrationHistoryRecord.swift
+  s_b3f60349954b52::t_7117a071b166ae 14-16,27-29,33-34,48-84
+  s_b3f60349954b52::t_7a632f49436ef5 35-47
+  s_865769c745a11c::t_c162911c226ebe 85
+project.yml
+  s_b3f60349954b52::t_7a632f49436ef5 9
+ClipDock/Services/History/MigrationHistoryStore.swift
+  s_b3f60349954b52::t_7117a071b166ae 10,14,16,20-23,32-39,41,46-49
+  s_b3f60349954b52::t_de3fe2e5a0dfed 40
+ClipDockTests/MigrationHistoryStoreTests.swift
+  s_b3f60349954b52::t_cc94674eeed12b 5-14,16,41-128
+ClipDock/Features/Home/HomeViewModel.swift
+  s_b3f60349954b52::t_5ce2284c890609 1020-1022
+  s_b3f60349954b52::t_ddfceb7275ca0f 1023
+ClipDock/Features/Home/HomeView.swift
+  s_b3f60349954b52::t_7a632f49436ef5 592-594
+docs/app-store/support.md
+  s_b3f60349954b52::t_de3fe2e5a0dfed 47-48,53
+  s_b3f60349954b52::t_d65b2bff91601c 54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.2",
+  "base_commit_sha": "8c35d68985cca7040d63601e7cf34959d7dbb9e8",
+  "prompts": {},
+  "sessions": {
+    "s_865769c745a11c": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "3d499bee-75b4-4892-860c-699d5e48dbb0",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "恒拙 <hengzhuo.gwf@antgroup.com>"
+    },
+    "s_b3f60349954b52": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ab58-db8b-7030-b0a3-d9a6b5e6e35c",
+        "model": "codex/gpt-6.3-astra"
+      },
+      "human_author": "恒拙 <hengzhuo.gwf@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_19e77845c1a297": 3,
+    "t_2b2b1ba1d821ed": 3,
+    "t_5ce2284c890609": 3,
+    "t_7117a071b166ae": 3,
+    "t_7a632f49436ef5": 3,
+    "t_cc94674eeed12b": 3,
+    "t_de3fe2e5a0dfed": 3
+  }
+}
