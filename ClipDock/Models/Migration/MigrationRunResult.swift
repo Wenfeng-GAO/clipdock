@@ -20,11 +20,12 @@ struct MigrationSizeMismatch: Sendable, Hashable {
 struct MigrationItemFailure: Sendable, Hashable {
     let assetID: String
     let message: String
+    var displayName: String? = nil
 }
 
 struct MigrationRunResult: Sendable {
-    let successes: [MigrationItemSuccess]
-    let failures: [MigrationItemFailure]
+    var successes: [MigrationItemSuccess]
+    var failures: [MigrationItemFailure]
     /// Copied files whose destination size did not match the source. These are never deleted.
     var sizeMismatches: [MigrationSizeMismatch] = []
 

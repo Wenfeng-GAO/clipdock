@@ -82,7 +82,7 @@ final class HomeViewModel: ObservableObject {
         }
     }
 
-    /// Chip on the picker. Top 20 also selects; year chips only filter the grid.
+    /// Top 20 and month selection preselect videos. Year shortcuts only filter the grid.
     @Published var pickerFilter: PickerFilterChip = .all
 
     // M4: manual selection
@@ -291,7 +291,13 @@ final class HomeViewModel: ObservableObject {
         switch chip {
         case .top20:
             selectLargestVideos(count: HomeLibrarySummary.defaultTopN)
-        case .year2024, .year2025, .all:
+        case .months(let months):
+            guard !months.isEmpty, permissionState.canReadLibrary else { return }
+            pendingTopNSelection = nil
+            pickerFilter = chip
+            selectedVideoIDs = selectionRulesService.assetIDs(for: months, in: monthIndex)
+            recomputeSelectedSizeTotals()
+        case .year, .all:
             pickerFilter = chip
             pendingTopNSelection = nil
         }
@@ -373,6 +379,7 @@ final class HomeViewModel: ObservableObject {
 
     private func beginScan() {
         isScanningVideos = true
+        if case .months = pickerFilter { pickerFilter = .all }
         hasCompletedScan = false
         listVisibleLimit = 20
         showSelectedOnly = false
@@ -412,9 +419,11 @@ final class HomeViewModel: ObservableObject {
 
     private func applyLargestSelection(count: Int) {
         guard permissionState.canReadLibrary else { return }
-        pendingTopNSelection = nil
+        pendingTopNSelection = count
         Task {
             await prefetchSizesForAllScannedVideosIfNeeded()
+            guard pendingTopNSelection == count else { return }
+            pendingTopNSelection = nil
             let ids = selectionRulesService.topNAssetIDsBySize(
                 n: count,
                 videos: videos,
@@ -779,9 +788,22 @@ final class HomeViewModel: ObservableObject {
         runMigration(assetIDs: assetIDs)
     }
 
-    /// Copies only size-mismatched items, then size-checks those copies again.
-    /// IDs that are not currently mismatches are ignored.
     func recopyMismatchedFiles(assetIDs: [String]? = nil) {
+        let requested = assetIDs.map { Set($0) }
+        let ids = CopyDeletionPolicy.mismatchAssetIDs(in: copyItems)
+        retryCopies(ids.filter { requested?.contains($0) ?? true })
+    }
+
+    func retryFailedFiles() {
+        let ids = copyItems.compactMap { item -> String? in
+            if case .failed = item.status { return item.assetID }
+            return nil
+        }
+        retryCopies(ids)
+    }
+
+    private func retryCopies(_ ids: [String]) {
+        guard !ids.isEmpty else { return }
         guard !isMigrating, !isDeleting else { return }
         guard permissionState.canReadLibrary else {
             alertMessage = L10n.tr("Photo access is required before migrating videos.")
@@ -796,39 +818,14 @@ final class HomeViewModel: ObservableObject {
             return
         }
 
-        let mismatched = CopyDeletionPolicy.mismatchAssetIDs(in: copyItems)
-        let requested = assetIDs ?? mismatched
-        let ids = requested.filter { mismatched.contains($0) }
-        guard !ids.isEmpty else { return }
-
         isMigrationSessionVisible = true
-        removeCopiedFiles(for: ids)
         let idSet = Set(ids)
         for index in copyItems.indices where idSet.contains(copyItems[index].assetID) {
             copyItems[index].status = .pending
             copyItems[index].actualBytes = nil
+            copyItems[index].destinationURL = nil
         }
         runMigration(assetIDs: ids)
-    }
-
-    /// Drops the previous mismatched copies so the next export can write a fresh file under the same name.
-    private func removeCopiedFiles(for assetIDs: [String]) {
-        guard let folderURL = selectedFolderURL else { return }
-        let started = folderURL.startAccessingSecurityScopedResource()
-        defer {
-            if started {
-                folderURL.stopAccessingSecurityScopedResource()
-            }
-        }
-        let folderPath = folderURL.standardizedFileURL.path
-        let ids = Set(assetIDs)
-        for item in copyItems where ids.contains(item.assetID) {
-            guard let destinationURL = item.destinationURL else { continue }
-            let path = destinationURL.standardizedFileURL.path
-            // Only remove a file we previously wrote inside the chosen folder.
-            guard path == folderPath || path.hasPrefix(folderPath + "/") else { continue }
-            try? FileManager.default.removeItem(at: destinationURL)
-        }
     }
 
     func stopMigration() {
@@ -842,11 +839,15 @@ final class HomeViewModel: ObservableObject {
                 copyItems[index].status = .pending
             }
         }
+        rebuildLastMigrationResult()
     }
 
     func postponeOriginalDeletion() {
         guard !isMigrating, !isDeleting else { return }
         isMigrationSessionVisible = false
+        // Leave only unfinished items selected for a subsequent copy or folder change.
+        selectedVideoIDs = Set(copyItems.filter { !$0.status.isVerified }.map(\.assetID))
+        recomputeSelectedSizeTotals()
     }
 
     var shouldShowMigrationSession: Bool {
@@ -968,6 +969,7 @@ final class HomeViewModel: ObservableObject {
     }
 
     private func finishMigration(_ result: MigrationRunResult, scopedAssetIDs: [String]) {
+        migrationGeneration += 1
         let allowed = Set(scopedAssetIDs)
         for success in result.successes where allowed.contains(success.assetID) {
             updateCopyItem(success.assetID) { item in
@@ -991,7 +993,7 @@ final class HomeViewModel: ObservableObject {
                 item.status = .mismatch(expected: mismatch.expectedBytes, actual: mismatch.actualBytes)
                 item.destinationURL = mismatch.destinationURL
                 item.expectedBytes = mismatch.expectedBytes
-                item.actualBytes = mismatch.actualBytes
+                item.actualBytes = mismatch.fileWasMissing ? nil : mismatch.actualBytes
                 if item.displayName == item.assetID {
                     let name = mismatch.destinationURL.lastPathComponent
                     if !name.isEmpty {
@@ -1003,6 +1005,7 @@ final class HomeViewModel: ObservableObject {
         for failure in result.failures where allowed.contains(failure.assetID) {
             updateCopyItem(failure.assetID) { item in
                 item.status = .failed(failure.message)
+                if let name = failure.displayName { item.displayName = name }
             }
         }
 
@@ -1011,11 +1014,11 @@ final class HomeViewModel: ObservableObject {
         rebuildLastMigrationResult()
         recordLastMigrationSummaryIfNeeded()
 
-        if result.failureCount > 0 {
+        if result.failureCount > 0, let batch = lastMigrationResult {
             alertMessage = L10n.tr(
                 "Migration completed with failures: %d success, %d failed.",
-                result.successCount,
-                result.failureCount
+                batch.successCount,
+                batch.failureCount
             )
         }
     }
@@ -1039,10 +1042,10 @@ final class HomeViewModel: ObservableObject {
                     destinationURL: url,
                     expectedBytes: expected,
                     actualBytes: actual,
-                    fileWasMissing: false
+                    fileWasMissing: item.actualBytes == nil
                 ))
             case .failed(let message):
-                failures.append(.init(assetID: item.assetID, message: message))
+                failures.append(.init(assetID: item.assetID, message: message, displayName: item.displayName))
             case .pending, .copying:
                 break
             }

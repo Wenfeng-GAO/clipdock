@@ -1,8 +1,17 @@
 import Foundation
 
-enum MonthKey: Hashable, Comparable, Identifiable {
+enum MonthKey: Hashable, Comparable, Identifiable, Sendable {
     case unknown
     case yearMonth(year: Int, month: Int)
+
+    init(date: Date, calendar: Calendar) {
+        let components = calendar.dateComponents([.year, .month], from: date)
+        if date != .distantPast, let year = components.year, let month = components.month {
+            self = .yearMonth(year: year, month: month)
+        } else {
+            self = .unknown
+        }
+    }
 
     var id: String {
         switch self {
@@ -81,18 +90,7 @@ struct SelectionRulesService: SelectionRulesServicing {
         index.reserveCapacity(24)
 
         for v in videos {
-            let key: MonthKey
-            if v.creationDate == .distantPast {
-                key = .unknown
-            } else {
-                let comps = calendar.dateComponents([.year, .month], from: v.creationDate)
-                if let year = comps.year, let month = comps.month {
-                    key = .yearMonth(year: year, month: month)
-                } else {
-                    key = .unknown
-                }
-            }
-
+            let key = MonthKey(date: v.creationDate, calendar: calendar)
             index[key, default: []].append(v.id)
         }
 

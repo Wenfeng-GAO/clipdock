@@ -92,7 +92,6 @@ struct VideoLibraryService: VideoLibraryServicing {
         await withCheckedContinuation { continuation in
             let options = PHVideoRequestOptions()
             options.isNetworkAccessAllowed = false
-            options.deliveryMode = .fastFormat
             options.version = .original
 
             PHImageManager.default().requestAVAsset(forVideo: asset, options: options) { avAsset, _, _ in

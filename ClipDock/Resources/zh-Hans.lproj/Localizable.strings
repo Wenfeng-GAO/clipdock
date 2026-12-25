@@ -55,6 +55,9 @@
 "Apply" = "应用";
 "Done" = "完成";
 "Select by Month" = "按月份选择";
+"Select %d" = "选中 %d 个";
+"%d months" = "%d 个月";
+"Applying replaces your selection with all videos from these months." = "确认后将用所选月份的全部视频替换当前选择。";
 "Select Top N" = "选择最大N";
 "Top N" = "最大N";
 "Selected %d item(s). Some videos may not have a local size available (iCloud-only)." = "已选择 %d 个视频。部分视频可能因未下载到本地（仅在 iCloud）而无法获取大小。";
@@ -122,8 +125,15 @@
 "External folder permission expired. Please choose the external folder again." = "外接目录权限已过期，请重新选择外接目录。";
 "Selected video could not be found in the photo library." = "在相册中找不到所选视频。";
 "No exportable video resource found for this item." = "该条目没有可导出的原始视频资源。";
-"Export failed: %@" = "导出失败：%@";
-"Copy failed: %@" = "复制失败：%@";
+"Export failed: %@" = "相册或 iCloud 读取失败。请在「照片」中打开原片，并检查手机剩余空间。%@";
+"Drive write failed: %@" = "写入 U 盘失败。请检查目录权限和 U 盘剩余空间。%@";
+"Copy verification failed: %@" = "副本校验失败。%@";
+"Photos returned an empty file." = "相册返回的文件为空。";
+"Duration differs (original %.1f s, copy %.1f s)." = "时长不一致，原片 %.1f 秒，副本 %.1f 秒。";
+"Retry %d failed" = "重试失败的 %d 个";
+"Copy results" = "拷贝结果";
+"Copy stopped" = "已停止拷贝";
+"%d failed" = "%d 个失败";
 
 "Nothing to delete." = "没有可删除的内容。";
 "Delete failed: %@" = "删除失败：%@";

@@ -91,6 +91,56 @@ final class CopyVerificationViewModelTests: XCTestCase {
         XCTAssertEqual(migration.migrateCalls.map(\.1), [URL(fileURLWithPath: "/tmp/clipdock-recopy")])
     }
 
+    func testRetryKeepsVerifiedFilesAndOnlyResubmitsFailures() async throws {
+        let migration = MockVideoMigrationService()
+        let vm = makeViewModel(migration: migration)
+        let folder = FileManager.default.temporaryDirectory
+        vm.permissionState = .authorized
+        vm.isFolderWritable = true
+        vm.selectedFolderURL = folder
+        vm.videos = ["a", "b", "c", "d"].map {
+            VideoAssetSummary(id: $0, creationDate: Date(), duration: 1, pixelWidth: 1, pixelHeight: 1)
+        }
+        vm.selectAllScannedVideos()
+        migration.resultToReturn = MigrationRunResult(
+            successes: [.init(assetID: "a", destinationURL: folder.appendingPathComponent("a.mov"), bytes: 4)],
+            failures: [
+                .init(assetID: "b", message: "network", displayName: "IMG_001.MOV"),
+                .init(assetID: "d", message: "drive"),
+            ],
+            sizeMismatches: [.init(
+                assetID: "c", destinationURL: folder.appendingPathComponent("c.mov"),
+                expectedBytes: 8, actualBytes: 0, fileWasMissing: true
+            )]
+        )
+        vm.startMigration()
+        await TestWait.until { @MainActor in !vm.isMigrating }
+        XCTAssertEqual(vm.deletableAssetIDs, ["a"])
+        XCTAssertEqual(vm.lastMigrationResult?.failures.first?.displayName, "IMG_001.MOV")
+        XCTAssertEqual(vm.lastMigrationResult?.sizeMismatches.first?.fileWasMissing, true)
+
+        migration.resultToReturn = MigrationRunResult(
+            successes: [.init(assetID: "b", destinationURL: folder.appendingPathComponent("b.mov"), bytes: 9)],
+            failures: [.init(assetID: "d", message: "still offline")]
+        )
+        vm.retryFailedFiles()
+        vm.retryFailedFiles()
+        XCTAssertFalse(vm.isDeleteEnabled)
+        await TestWait.until { @MainActor in !vm.isMigrating }
+        XCTAssertEqual(migration.migrateCalls.map(\.0), [["a", "b", "c", "d"], ["b", "d"]])
+        let batch = try XCTUnwrap(vm.lastMigrationResult)
+        XCTAssertEqual(batch.totalCount, 4)
+        XCTAssertEqual(batch.successes.map(\.assetID), ["a", "b"])
+        XCTAssertEqual(batch.sizeMismatches.map(\.assetID), ["c"])
+        XCTAssertEqual(batch.failures.map(\.message), ["still offline"])
+        XCTAssertEqual(vm.deletableAssetIDs, ["a", "b"])
+        XCTAssertEqual(vm.copyEligibility.deletableBytes, 13)
+        XCTAssertEqual(vm.alertMessage, L10n.tr("Migration completed with failures: %d success, %d failed.", 2, 1))
+        vm.postponeOriginalDeletion()
+        XCTAssertFalse(vm.shouldShowMigrationSession)
+        XCTAssertEqual(vm.selectedVideoIDs, ["c", "d"])
+    }
+
     func testCopyingSubtitleUsesInjectedClockAndResetsOnRecopy() {
         let clock = MutableClock(Date(timeIntervalSince1970: 1_700_000_000))
         let now: @Sendable () -> Date = { clock.date }

@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import Photos
 import AVFoundation
 
@@ -23,6 +24,7 @@ enum VideoMigrationError: LocalizedError {
     case noVideoResource
     case exportFailed(String)
     case copyFailed(String)
+    case verificationFailed(String)
 
     var errorDescription: String? {
         switch self {
@@ -39,7 +41,9 @@ enum VideoMigrationError: LocalizedError {
         case .exportFailed(let message):
             return L10n.tr("Export failed: %@", message)
         case .copyFailed(let message):
-            return L10n.tr("Copy failed: %@", message)
+            return L10n.tr("Drive write failed: %@", message)
+        case .verificationFailed(let message):
+            return L10n.tr("Copy verification failed: %@", message)
         }
     }
 }
@@ -65,270 +69,230 @@ struct VideoMigrationService: VideoMigrating {
     ) async {
         guard !assetIDs.isEmpty else { return }
 
-        let started = targetFolderURL.startAccessingSecurityScopedResource()
-        if !started {
-            onResult(MigrationRunResult(successes: [], failures: assetIDs.map { .init(assetID: $0, message: VideoMigrationError.targetFolderPermissionExpired.localizedDescription) }))
+        guard targetFolderURL.startAccessingSecurityScopedResource() else {
+            let message = VideoMigrationError.targetFolderPermissionExpired.localizedDescription
+            onResult(MigrationRunResult(successes: [], failures: assetIDs.map { .init(assetID: $0, message: message) }))
             return
         }
         defer { targetFolderURL.stopAccessingSecurityScopedResource() }
-
-        // Basic write check up-front (with active security scope).
-        if !validateFolderWritableWithoutStartingScope(targetFolderURL) {
-            onResult(MigrationRunResult(successes: [], failures: assetIDs.map { .init(assetID: $0, message: VideoMigrationError.targetFolderNotWritable.localizedDescription) }))
+        do {
+            let probe = targetFolderURL.appendingPathComponent(".clipdock_write_probe_\(UUID().uuidString)")
+            try Data("probe".utf8).write(to: probe, options: .atomic)
+            try FileManager.default.removeItem(at: probe)
+        } catch {
+            let message = VideoMigrationError.copyFailed(Self.details(error)).localizedDescription
+            onResult(MigrationRunResult(successes: [], failures: assetIDs.map { .init(assetID: $0, message: message) }))
             return
         }
 
-        let total = assetIDs.count
-        progress(MigrationProgress(completed: 0, total: total, currentFilename: nil, isIndeterminate: false))
+        let result = await copyVideos(assetIDs, to: targetFolderURL, progress: progress)
+        onResult(result)
+    }
 
+    /// The caller holds access to the destination for the entire batch.
+    private func copyVideos(
+        _ assetIDs: [String],
+        to targetFolderURL: URL,
+        progress: @Sendable (MigrationProgress) -> Void
+    ) async -> MigrationRunResult {
         let assets = PHAsset.fetchAssets(withLocalIdentifiers: assetIDs, options: nil)
-        if assets.count == 0 {
-            onResult(MigrationRunResult(successes: [], failures: assetIDs.map { .init(assetID: $0, message: VideoMigrationError.assetNotFound.localizedDescription) }))
-            return
-        }
+        var assetsByID: [String: PHAsset] = [:]
+        assets.enumerateObjects { asset, _, _ in assetsByID[asset.localIdentifier] = asset }
 
-        var successes: [MigrationItemSuccess] = []
-        var failures: [MigrationItemFailure] = []
-        var sizeMismatches: [MigrationSizeMismatch] = []
-        var snapshotsByID: [String: MigrationFileSnapshot] = [:]
-        var seenIDs = Set<String>()
-
-        // Export sequentially for simplicity and stability.
-        var completedCount = 0
-        for index in 0..<assets.count {
+        var result = MigrationRunResult(successes: [], failures: [])
+        for (index, assetID) in assetIDs.enumerated() {
             if Task.isCancelled { break }
-
-            let asset = assets.object(at: index)
-            let assetID = asset.localIdentifier
-            seenIDs.insert(assetID)
-            let resources = PHAssetResource.assetResources(for: asset)
-
-            // Prefer the primary video resource.
-            guard let resource = resources.first(where: { $0.type == .video }) ?? resources.first(where: { $0.type == .pairedVideo }) else {
-                let message = VideoMigrationError.noVideoResource.localizedDescription
-                failures.append(.init(assetID: assetID, message: message))
-                snapshotsByID[assetID] = MigrationFileSnapshot(
-                    assetID: assetID,
-                    displayName: assetID,
-                    expectedBytes: 0,
-                    actualBytes: nil,
-                    destinationURL: nil,
-                    status: .failed(message)
-                )
-                completedCount += 1
-                progress(makeFileProgress(completed: completedCount, total: total, currentFilename: nil, isIndeterminate: false, assetIDs: assetIDs, snapshotsByID: snapshotsByID))
-                continue
-            }
-
-            let originalName = resource.originalFilename
-            let outputName = makeOutputFilename(asset: asset, originalFilename: originalName)
-            let destinationURL = uniqueDestinationURL(folderURL: targetFolderURL, filename: outputName)
-            let preliminaryExpected = AssetResourceByteCount.fileSizeBytes(of: resource) ?? 0
-
-            snapshotsByID[assetID] = MigrationFileSnapshot(
-                assetID: assetID,
-                displayName: originalName,
-                expectedBytes: preliminaryExpected,
-                actualBytes: nil,
-                destinationURL: nil,
-                status: .copying
+            var file = MigrationFileSnapshot(
+                assetID: assetID, displayName: assetID, expectedBytes: 0,
+                actualBytes: nil, destinationURL: nil, status: .copying
             )
-            progress(makeFileProgress(completed: completedCount, total: total, currentFilename: originalName, isIndeterminate: true, assetIDs: assetIDs, snapshotsByID: snapshotsByID))
-
             do {
-                let written = try await export(resource: resource, to: destinationURL)
-                let verification = sizeVerifier.verify(expectedBytes: written.sourceBytes, at: destinationURL)
+                guard let asset = assetsByID[assetID] else { throw VideoMigrationError.assetNotFound }
+                let resources = PHAssetResource.assetResources(for: asset)
+                guard let resource = resources.first(where: { $0.type == .video })
+                    ?? resources.first(where: { $0.type == .pairedVideo }) else {
+                    throw VideoMigrationError.noVideoResource
+                }
+                file.displayName = resource.originalFilename
+                file.expectedBytes = AssetResourceByteCount.fileSizeBytes(of: resource) ?? 0
+                progress(MigrationProgress(
+                    completed: index, total: assetIDs.count, currentFilename: file.displayName,
+                    isIndeterminate: true, files: [file]
+                ))
+
+                let outputName = makeOutputFilename(asset: asset, originalFilename: resource.originalFilename)
+                let destination = uniqueDestinationURL(folderURL: targetFolderURL, filename: outputName)
+                let verification = try await export(asset: asset, resource: resource, to: destination)
+                file.status = CopySizeVerifier.status(for: verification)
                 switch verification {
                 case .match(let bytes):
-                    do {
-                        try await validatePlayableDuration(destinationURL, expectedDuration: asset.duration)
-                        successes.append(.init(
-                            assetID: assetID,
-                            destinationURL: destinationURL,
-                            bytes: bytes,
-                            sourceBytes: written.sourceBytes
-                        ))
-                        snapshotsByID[assetID] = MigrationFileSnapshot(
-                            assetID: assetID,
-                            displayName: originalName,
-                            expectedBytes: written.sourceBytes,
-                            actualBytes: bytes,
-                            destinationURL: destinationURL,
-                            status: .verified
-                        )
-                    } catch {
-                        let message = error.localizedDescription
-                        failures.append(.init(assetID: assetID, message: message))
-                        snapshotsByID[assetID] = MigrationFileSnapshot(
-                            assetID: assetID,
-                            displayName: originalName,
-                            expectedBytes: written.sourceBytes,
-                            actualBytes: bytes,
-                            destinationURL: destinationURL,
-                            status: .failed(message)
-                        )
-                    }
+                    file.destinationURL = destination
+                    file.actualBytes = bytes
+                    file.expectedBytes = bytes
+                    result.successes.append(.init(
+                        assetID: assetID, destinationURL: destination, bytes: bytes, sourceBytes: bytes
+                    ))
                 case .mismatch(let expected, let actual):
-                    sizeMismatches.append(.init(
-                        assetID: assetID,
-                        destinationURL: destinationURL,
-                        expectedBytes: expected,
-                        actualBytes: actual,
-                        fileWasMissing: false
+                    file.expectedBytes = expected
+                    file.actualBytes = actual
+                    result.sizeMismatches.append(.init(
+                        assetID: assetID, destinationURL: destination, expectedBytes: expected,
+                        actualBytes: actual, fileWasMissing: false
                     ))
-                    snapshotsByID[assetID] = MigrationFileSnapshot(
-                        assetID: assetID,
-                        displayName: originalName,
-                        expectedBytes: expected,
-                        actualBytes: actual,
-                        destinationURL: destinationURL,
-                        status: .mismatch(expected: expected, actual: actual)
-                    )
                 case .missingFile(let expected):
-                    sizeMismatches.append(.init(
-                        assetID: assetID,
-                        destinationURL: destinationURL,
-                        expectedBytes: expected,
-                        actualBytes: 0,
-                        fileWasMissing: true
+                    file.expectedBytes = expected
+                    result.sizeMismatches.append(.init(
+                        assetID: assetID, destinationURL: destination, expectedBytes: expected,
+                        actualBytes: 0, fileWasMissing: true
                     ))
-                    snapshotsByID[assetID] = MigrationFileSnapshot(
-                        assetID: assetID,
-                        displayName: originalName,
-                        expectedBytes: expected,
-                        actualBytes: 0,
-                        destinationURL: destinationURL,
-                        status: CopySizeVerifier.status(for: verification)
-                    )
                 }
             } catch {
+                if Task.isCancelled { break }
                 let message = error.localizedDescription
-                failures.append(.init(assetID: assetID, message: message))
-                snapshotsByID[assetID] = MigrationFileSnapshot(
-                    assetID: assetID,
-                    displayName: originalName,
-                    expectedBytes: preliminaryExpected,
-                    actualBytes: nil,
-                    destinationURL: destinationURL,
-                    status: .failed(message)
-                )
+                result.failures.append(.init(assetID: assetID, message: message, displayName: file.displayName))
+                file.status = .failed(message)
             }
 
-            completedCount += 1
-            progress(makeFileProgress(completed: completedCount, total: total, currentFilename: originalName, isIndeterminate: false, assetIDs: assetIDs, snapshotsByID: snapshotsByID))
+            // The view model retains prior rows. Replaying the entire batch here stalls large selections.
+            progress(MigrationProgress(
+                completed: index + 1, total: assetIDs.count, currentFilename: file.displayName,
+                isIndeterminate: false, files: [file]
+            ))
         }
-
-        if !Task.isCancelled {
-            var addedMissing = false
-            let missingMessage = VideoMigrationError.assetNotFound.localizedDescription
-            for assetID in assetIDs where !seenIDs.contains(assetID) {
-                failures.append(.init(assetID: assetID, message: missingMessage))
-                snapshotsByID[assetID] = MigrationFileSnapshot(
-                    assetID: assetID,
-                    displayName: assetID,
-                    expectedBytes: 0,
-                    actualBytes: nil,
-                    destinationURL: nil,
-                    status: .failed(missingMessage)
-                )
-                addedMissing = true
-            }
-            if addedMissing {
-                progress(makeFileProgress(completed: completedCount, total: total, currentFilename: nil, isIndeterminate: false, assetIDs: assetIDs, snapshotsByID: snapshotsByID))
-            }
-        }
-
-        onResult(MigrationRunResult(successes: successes, failures: failures, sizeMismatches: sizeMismatches))
+        return result
     }
 
-    private func makeFileProgress(
-        completed: Int,
-        total: Int,
-        currentFilename: String?,
-        isIndeterminate: Bool,
-        assetIDs: [String],
-        snapshotsByID: [String: MigrationFileSnapshot]
-    ) -> MigrationProgress {
-        MigrationProgress(
-            completed: completed,
-            total: total,
-            currentFilename: currentFilename,
-            isIndeterminate: isIndeterminate,
-            files: assetIDs.compactMap { snapshotsByID[$0] }
-        )
-    }
+    private func export(asset: PHAsset, resource: PHAssetResource, to destination: URL) async throws -> SizeVerificationResult {
+        let expected = AssetResourceByteCount.fileSizeBytes(of: resource)
+        // An unmodified file URL avoids a second full-size copy on the phone. Keep its
+        // AVAsset alive until copying is complete, including for originals fetched from iCloud.
+        var originalError: String?
+        do {
+            let original = try await originalVideo(for: asset)
+            defer { withExtendedLifetime(original) {} }
+            if let original, original.url.isFileURL,
+               let bytes = CopySizeVerifier().destinationFileSizeBytes(at: original.url),
+               bytes > 0, expected == nil || expected == bytes {
+                return try await copyOriginal(at: original.url, to: destination, expectedBytes: bytes)
+            }
+        } catch VideoMigrationError.exportFailed(let reason) {
+            originalError = reason
+        }
 
-    private func export(resource: PHAssetResource, to destinationURL: URL) async throws -> (sourceBytes: Int64, destinationBytes: Int64) {
-        // Export to sandbox first, then copy to the external folder while holding the security scope.
-        // In practice, Photos export can fail with generic errors when writing directly to external storage URLs.
-        let fileManager = FileManager.default
-        let tempURL = fileManager.temporaryDirectory
+        // A composition or an unavailable URL still needs a byte-for-byte resource export.
+        try Task.checkCancellation()
+        let temp = FileManager.default.temporaryDirectory
             .appendingPathComponent("clipdock_export_\(UUID().uuidString)")
-
-        defer {
-            try? fileManager.removeItem(at: tempURL)
-        }
-
+            .appendingPathExtension(destination.pathExtension)
+        defer { Self.removeTemporaryFile(temp) }
         let options = PHAssetResourceRequestOptions()
         options.isNetworkAccessAllowed = true
+        do {
+            try await PHAssetResourceManager.default().writeData(for: resource, toFile: temp, options: options)
+        } catch {
+            let reasons = [originalError, Self.details(error)].compactMap { $0 }
+            throw VideoMigrationError.exportFailed(reasons.joined(separator: "\n"))
+        }
+        guard let bytes = CopySizeVerifier().destinationFileSizeBytes(at: temp), bytes > 0 else {
+            throw VideoMigrationError.exportFailed(L10n.tr("Photos returned an empty file."))
+        }
+        return try await copyOriginal(at: temp, to: destination, expectedBytes: expected ?? bytes)
+    }
 
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-            PHAssetResourceManager.default().writeData(for: resource, toFile: tempURL, options: options) { error in
-                if let error {
-                    let nsError = error as NSError
-                    continuation.resume(
-                        throwing: VideoMigrationError.exportFailed("\(nsError.domain) (\(nsError.code)): \(nsError.localizedDescription)")
-                    )
-                    return
-                }
-
-                do {
-                    let attrs = try fileManager.attributesOfItem(atPath: tempURL.path)
-                    let size = (attrs[.size] as? NSNumber)?.int64Value ?? 0
-                    if size <= 0 {
-                        continuation.resume(throwing: VideoMigrationError.exportFailed("exported temp file is empty"))
-                        return
-                    }
-                    continuation.resume(returning: ())
-                } catch {
-                    continuation.resume(throwing: VideoMigrationError.exportFailed(error.localizedDescription))
+    private func originalVideo(for asset: PHAsset) async throws -> AVURLAsset? {
+        try await withCheckedThrowingContinuation { continuation in
+            let options = PHVideoRequestOptions()
+            options.version = .original
+            options.isNetworkAccessAllowed = true
+            PHImageManager.default().requestAVAsset(forVideo: asset, options: options) { video, _, info in
+                if info?[PHImageCancelledKey] as? Bool == true {
+                    continuation.resume(throwing: CancellationError())
+                } else if let error = info?[PHImageErrorKey] as? Error {
+                    continuation.resume(throwing: VideoMigrationError.exportFailed(Self.details(error)))
+                } else {
+                    continuation.resume(returning: video as? AVURLAsset)
                 }
             }
         }
-
-        let tempBytes = CopySizeVerifier().destinationFileSizeBytes(at: tempURL) ?? 0
-        // Source size is the PHAssetResource fileSize when iOS exposes it; otherwise the bytes just exported.
-        let sourceBytes = AssetResourceByteCount.fileSizeBytes(of: resource) ?? tempBytes
-
-        let folderURL = destinationURL.deletingLastPathComponent()
-        try fileManager.createDirectory(at: folderURL, withIntermediateDirectories: true)
-
-        do {
-            try coordinatedReplaceCopyItem(from: tempURL, to: destinationURL)
-        } catch {
-            let nsError = error as NSError
-            throw VideoMigrationError.copyFailed("\(nsError.domain) (\(nsError.code)): \(nsError.localizedDescription)")
-        }
-
-        let destinationBytes = CopySizeVerifier().destinationFileSizeBytes(at: destinationURL) ?? 0
-        if destinationBytes <= 0 {
-            throw VideoMigrationError.exportFailed("exported file is empty")
-        }
-        return (sourceBytes: sourceBytes, destinationBytes: destinationBytes)
     }
 
-    private func validatePlayableDuration(_ fileURL: URL, expectedDuration: TimeInterval) async throws {
-        let avAsset = AVURLAsset(url: fileURL)
-        let duration = try await avAsset.load(.duration).seconds
-        guard duration.isFinite, duration > 0 else {
-            throw VideoMigrationError.exportFailed("exported file is not playable (duration=0)")
+    func copyOriginal(at source: URL, to destination: URL, expectedBytes: Int64) async throws -> SizeVerificationResult {
+        try Task.checkCancellation()
+        // Photos may report the duration of an edit (e.g. a trim or slow motion).
+        // Compare the two files that actually participate in the copy.
+        let sourceDuration: TimeInterval
+        do {
+            sourceDuration = try await Self.videoDuration(at: source)
+        } catch {
+            throw VideoMigrationError.exportFailed(Self.details(error))
         }
+        let staging = destination.deletingLastPathComponent()
+            .appendingPathComponent("ClipDock_partial_\(UUID().uuidString)")
+            .appendingPathExtension(destination.pathExtension)
+        var published = false
+        defer {
+            if !published { Self.removeTemporaryFile(staging) }
+        }
+        do {
+            try Task.checkCancellation()
+            try coordinatedCopy(from: source, to: staging)
+        } catch let error as CocoaError where error.code == .fileReadNoPermission || error.code == .fileReadNoSuchFile {
+            throw VideoMigrationError.exportFailed(Self.details(error))
+        } catch {
+            throw VideoMigrationError.copyFailed(Self.details(error))
+        }
+        let verification = sizeVerifier.verify(expectedBytes: expectedBytes, at: staging)
+        guard case .match = verification else { return verification }
 
-        // Allow some tolerance; we only use this to gate deletion later.
-        let tolerance = max(2.0, expectedDuration * 0.10)
-        if expectedDuration > 0, abs(duration - expectedDuration) > tolerance {
-            throw VideoMigrationError.exportFailed("duration mismatch (expected ~\(expectedDuration)s, got \(duration)s)")
+        let duration: TimeInterval
+        do {
+            duration = try await Self.videoDuration(at: staging)
+        } catch {
+            throw VideoMigrationError.verificationFailed(Self.details(error))
         }
+        guard abs(duration - sourceDuration) <= max(2.0, sourceDuration * 0.10) else {
+            throw VideoMigrationError.verificationFailed(
+                L10n.tr("Duration differs (original %.1f s, copy %.1f s).", sourceDuration, duration)
+            )
+        }
+        try Task.checkCancellation()
+        do {
+            try publish(staging, to: destination)
+            published = true
+        } catch {
+            throw VideoMigrationError.copyFailed(Self.details(error))
+        }
+        return sizeVerifier.verify(expectedBytes: expectedBytes, at: destination)
+    }
+
+    private static func videoDuration(at url: URL) async throws -> TimeInterval {
+        let video = AVURLAsset(url: url)
+        let duration = try await video.load(.duration).seconds
+        let tracks = try await video.loadTracks(withMediaType: .video)
+        guard duration.isFinite, duration > 0, !tracks.isEmpty else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return duration
+    }
+
+    private static func removeTemporaryFile(_ url: URL) {
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch CocoaError.fileNoSuchFile {
+            // The export may have failed before creating a file.
+        } catch {
+            let cause = error as NSError
+            Logger().error("Temporary file cleanup failed: \(cause.domain, privacy: .public) (\(cause.code))")
+        }
+    }
+
+    private static func details(_ error: Error) -> String {
+        let nsError = error as NSError
+        var message = "\(nsError.domain) (\(nsError.code)) · \(nsError.localizedDescription)"
+        if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? NSError {
+            message += " · \(underlying.domain) (\(underlying.code))"
+        }
+        return message
     }
 
     private func makeOutputFilename(asset: PHAsset, originalFilename: String) -> String {
@@ -365,18 +329,7 @@ struct VideoMigrationService: VideoMigrating {
         return folderURL.appendingPathComponent(uuidName)
     }
 
-    private func validateFolderWritableWithoutStartingScope(_ folderURL: URL) -> Bool {
-        do {
-            let probeURL = folderURL.appendingPathComponent(".clipdock_write_probe_\(UUID().uuidString)")
-            try Data("probe".utf8).write(to: probeURL, options: .atomic)
-            try FileManager.default.removeItem(at: probeURL)
-            return true
-        } catch {
-            return false
-        }
-    }
-
-    private func coordinatedReplaceCopyItem(from sourceURL: URL, to destinationURL: URL) throws {
+    private func coordinatedCopy(from sourceURL: URL, to destinationURL: URL) throws {
         let coordinator = NSFileCoordinator()
         var coordinationError: NSError?
         var innerError: Error?
@@ -385,15 +338,11 @@ struct VideoMigrationService: VideoMigrating {
             readingItemAt: sourceURL,
             options: [],
             writingItemAt: destinationURL,
-            options: .forReplacing,
+            options: [],
             error: &coordinationError
         ) { coordinatedSourceURL, coordinatedDestinationURL in
             do {
-                let fm = FileManager.default
-                if fm.fileExists(atPath: coordinatedDestinationURL.path) {
-                    try fm.removeItem(at: coordinatedDestinationURL)
-                }
-                try fm.copyItem(at: coordinatedSourceURL, to: coordinatedDestinationURL)
+                try FileManager.default.copyItem(at: coordinatedSourceURL, to: coordinatedDestinationURL)
             } catch {
                 innerError = error
             }
@@ -402,8 +351,25 @@ struct VideoMigrationService: VideoMigrating {
         if let coordinationError {
             throw coordinationError
         }
-        if let innerError {
-            throw innerError
+        if let innerError { throw innerError }
+    }
+
+    private func publish(_ staging: URL, to destination: URL) throws {
+        let coordinator = NSFileCoordinator()
+        var coordinationError: NSError?
+        var moveError: Error?
+        coordinator.coordinate(
+            writingItemAt: staging, options: .forMoving,
+            writingItemAt: destination, options: [], error: &coordinationError
+        ) { source, target in
+            do {
+                // moveItem fails on collision, including a name taken during a long download.
+                try FileManager.default.moveItem(at: source, to: target)
+            } catch {
+                moveError = error
+            }
         }
+        if let coordinationError { throw coordinationError }
+        if let moveError { throw moveError }
     }
 }

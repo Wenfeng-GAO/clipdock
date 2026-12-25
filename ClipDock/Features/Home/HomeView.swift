@@ -6,6 +6,7 @@ struct HomeView: View {
     @State private var isShowingFailures = false
     @State private var isShowingAbout = false
     @State private var isShowingPicker = false
+    @State private var isShowingMonths = false
     @State private var isShowingDriveDetails = false
     @State private var showFolderPickerAfterDetails = false
     @State private var didRevealInitialPicker = false
@@ -50,6 +51,9 @@ struct HomeView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .onChange(of: viewModel.isMigrating) { _, isMigrating in
+            UIApplication.shared.isIdleTimerDisabled = isMigrating
+        }
         .sheet(isPresented: $isShowingFolderPicker) {
             FolderPickerView {
                 viewModel.setSelectedFolder($0)
@@ -493,6 +497,14 @@ struct HomeView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             MigrationActionBar(viewModel: viewModel, isShowingFailures: $isShowingFailures)
         }
+        .sheet(isPresented: $isShowingMonths) {
+            MonthPickerView(
+                summaries: viewModel.monthSummaries,
+                initialSelection: viewModel.pickerFilter.selectedMonths,
+                onApply: { viewModel.selectPickerChip(.months($0)) },
+                onDone: { isShowingMonths = false }
+            )
+        }
     }
 
     private var pickerHeader: some View {
@@ -529,31 +541,43 @@ struct HomeView: View {
     }
 
     private var pickerChips: some View {
-        HStack(spacing: 6) {
-            ForEach(PickerFilterChip.allCases) { chip in
-                pickerChip(chip)
+        let filter = viewModel.pickerFilter
+        let isByMonth = !filter.selectedMonths.isEmpty
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                Button {
+                    isShowingMonths = true
+                } label: {
+                    Label(isByMonth ? filter.title : L10n.tr("Select by Month"), systemImage: "calendar")
+                }
+                .disabled(viewModel.monthSummaries.isEmpty)
+                .buttonStyle(PickerChipStyle(isActive: isByMonth))
+                ForEach(PickerFilterChip.shortcuts(for: viewModel.monthSummaries), id: \.self) { chip in
+                    Button(chip.title) {
+                        viewModel.selectPickerChip(chip)
+                    }
+                    .buttonStyle(PickerChipStyle(isActive: filter == chip))
+                }
             }
-            Spacer(minLength: 0)
         }
     }
 
-    private func pickerChip(_ chip: PickerFilterChip) -> some View {
-        let isActive = viewModel.pickerFilter == chip
-        return Button {
-            viewModel.selectPickerChip(chip)
-        } label: {
-            Text(verbatim: chip.title)
-                .font(.system(size: 12))
+    private struct PickerChipStyle: ButtonStyle {
+        let isActive: Bool
+
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .font(.system(size: 13))
                 .foregroundStyle(isActive ? Color.black : HomePalette.muted)
                 .padding(.horizontal, 10)
-                .padding(.vertical, 5)
+                .padding(.vertical, 8)
                 .background(
                     isActive ? HomePalette.text : HomePalette.secondaryButton,
                     in: Capsule()
                 )
+                .opacity(configuration.isPressed ? 0.7 : 1)
+                .accessibilityAddTraits(isActive ? .isSelected : AccessibilityTraits())
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isActive ? .isSelected : AccessibilityTraits())
     }
 
     private var aboutSheet: some View {

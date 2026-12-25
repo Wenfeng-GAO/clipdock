@@ -25,11 +25,11 @@ final class LastMigrationSummaryTextTests: XCTestCase {
             verifiedCount: 9,
             totalCount: 12
         )
-        let mismatches = summary.totalCount - summary.verifiedCount
+        let mismatches = summary.copiedCount - summary.verifiedCount
 
         XCTAssertEqual(
             LastMigrationSummaryText.line(for: summary, calendar: calendar, locale: Locale(identifier: "en_US_POSIX")),
-            "10/12 · \(L10n.tr("%d videos", summary.copiedCount)) · \(L10n.tr("%d size mismatch(es)", mismatches))"
+            "10/12 · \(L10n.tr("%d videos", 11)) · \(L10n.tr("%d failed", 1)) · \(L10n.tr("%d size mismatch(es)", mismatches))"
         )
     }
 

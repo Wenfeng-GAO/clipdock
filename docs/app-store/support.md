@@ -5,14 +5,14 @@
 1. Open ClipDock and allow Photos access. It scans on its own and shows **Scanning...** until videos are listed.
 2. On the **USB Drive** card, tap **Change ›** and choose the destination folder.
 3. Tap **Choose myself**, or tap **Pick the 20 largest videos**.
-4. Tap a video to select or clear it.
+4. Tap **Select by Month** to choose one or more months, or **Select All** beside a year. Confirm the count to replace your selection with videos from those months. Tap individual videos to adjust the batch.
 5. Tap **Copy to Drive** and stay in ClipDock. The screen says **Keep ClipDock in the foreground; locking or switching apps pauses the copy**.
 6. Deleting originals from Photos is optional and is available only after their external copies pass size verification. **Don't Delete Yet** leaves them in Photos.
 
 1. 打开 ClipDock 并允许相册访问。它会自行扫描，还没有列出视频时显示 **扫描中...**。
 2. 在 **U 盘** 卡片上点 **更换 ›**，选择目标文件夹。
 3. 点 **自己挑**，或点 **挑最大的 20 个视频**。
-4. 点一下视频即可选中或取消。
+4. 点 **按月份选择**，勾选一个或多个月份，也可以点年份旁的 **全选**。点 **选中 N 个** 后，这些月份的视频会替换之前的选择。还可以逐个点选调整。
 5. 点 **拷到 U 盘**，并留在 ClipDock。画面会显示 **请保持 ClipDock 在前台，锁屏或切走会暂停**。
 6. 是否删除相册原片由你决定；只有外置副本通过大小校验后，才可删除对应原片。点 **先不删** 会把原片留在相册里。
 
@@ -37,6 +37,16 @@ If Photos access is already allowed, the scan starts without asking again. **Cop
 A size that is not known yet is shown as "--". A video that is only in iCloud can show an estimate prefixed with "≈". **Pick Videos** also shows **☁︎ Sizes for videos that are only in iCloud are estimates.**
 
 还不知道的大小显示为 "--"。只在 iCloud 的视频可以显示以 "≈" 开头的估算大小。**挑视频** 页面还会显示 **☁︎ 只在 iCloud 的视频大小是估算值**。
+
+### C) Only some videos copied / 一批视频只成功了一部分
+
+Tap **View Failures** on the results screen. For a Photos or iCloud read error, open the video in Photos and check your connection and iPhone storage. For a drive write error, check free space and folder access. For a verification error, keep the original and check the drive connection. Use **Copy Error** to capture the filename and system error code.
+
+Tap **Retry N failed** to retry only failed items. Size mismatches have a separate **Re-copy** action. Tap **Don't Delete Yet** to keep the originals and return to the picker with only unfinished items selected.
+
+在拷贝结果页点 **查看失败列表**。如果相册或 iCloud 读取失败，先到「照片」中打开原片，检查网络和手机剩余空间。如果写入 U 盘失败，检查盘上剩余空间和目录权限。如果副本校验失败，保留原片并检查连接。点 **复制错误信息** 可以记录文件名和系统错误码。
+
+点 **重试失败的 N 个** 只会重试失败项。大小不一致的项目可单独点 **重拷**。点 **先不删** 会保留原片，回到挑选页时只勾选尚未通过校验的视频。
 
 ## Contact / 联系方式
 
