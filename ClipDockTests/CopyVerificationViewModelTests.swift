@@ -123,11 +123,19 @@ final class CopyVerificationViewModelTests: XCTestCase {
             successes: [.init(assetID: "b", destinationURL: folder.appendingPathComponent("b.mov"), bytes: 9)],
             failures: [.init(assetID: "d", message: "still offline")]
         )
+        let retry = MigrationHistoryRecord.begin(target: folder, requestedCount: 2)
+        migration.resultToReturn.report = retry.recording(
+            migration.resultToReturn,
+            performance: MigrationPerformance(retryNumber: 1, status: .finished, verifiedBytes: 9)
+        )
         vm.retryFailedFiles()
         vm.retryFailedFiles()
         XCTAssertFalse(vm.isDeleteEnabled)
         await TestWait.until { @MainActor in !vm.isMigrating }
         XCTAssertEqual(migration.migrateCalls.map(\.0), [["a", "b", "c", "d"], ["b", "d"]])
+        XCTAssertEqual(migration.retryNumbers, [0, 1])
+        XCTAssertEqual(vm.latestAttempt?.total, 2)
+        XCTAssertEqual(vm.latestAttempt?.performance?.verifiedBytes, 9)
         let batch = try XCTUnwrap(vm.lastMigrationResult)
         XCTAssertEqual(batch.totalCount, 4)
         XCTAssertEqual(batch.successes.map(\.assetID), ["a", "b"])
@@ -139,6 +147,37 @@ final class CopyVerificationViewModelTests: XCTestCase {
         vm.postponeOriginalDeletion()
         XCTAssertFalse(vm.shouldShowMigrationSession)
         XCTAssertEqual(vm.selectedVideoIDs, ["c", "d"])
+    }
+
+    func testStoppingReceivesReportWithoutReenablingDeletionFromLateResults() async {
+        let migration = MockVideoMigrationService()
+        let vm = makeViewModel(migration: migration)
+        let folder = FileManager.default.temporaryDirectory
+        vm.permissionState = .authorized
+        vm.selectedFolderURL = folder
+        vm.isFolderWritable = true
+        vm.videos = ["a", "b"].map {
+            VideoAssetSummary(id: $0, creationDate: Date(), duration: 1, pixelWidth: 1, pixelHeight: 1)
+        }
+        vm.selectAllScannedVideos()
+        migration.completionDelayNanoseconds = 500_000_000
+        migration.resultToReturn = MigrationRunResult(
+            successes: [.init(assetID: "a", destinationURL: folder.appendingPathComponent("a.mov"), bytes: 7)],
+            failures: []
+        )
+        let stopped = MigrationHistoryRecord.begin(target: folder, requestedCount: 2)
+        migration.resultToReturn.report = stopped.recording(
+            migration.resultToReturn,
+            performance: MigrationPerformance(retryNumber: 0, status: .stopped, verifiedBytes: 7)
+        )
+        vm.startMigration()
+        await TestWait.until { @MainActor in vm.migrationProgress?.completed == 2 }
+        vm.stopMigration()
+        await TestWait.until { @MainActor in vm.latestAttempt != nil }
+        XCTAssertEqual(vm.latestAttempt?.id, stopped.id)
+        XCTAssertEqual(vm.latestAttempt?.performance?.status, .stopped)
+        XCTAssertEqual(vm.copyItems.map(\.status), [.pending, .pending])
+        XCTAssertFalse(vm.isDeleteEnabled)
     }
 
     func testCopyingSubtitleUsesInjectedClockAndResetsOnRecopy() {

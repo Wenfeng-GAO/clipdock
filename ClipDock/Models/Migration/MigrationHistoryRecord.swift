@@ -27,8 +27,14 @@ struct MigrationHistoryRecord: Codable, Identifiable, Hashable {
     var requestedCount: Int?
     var appVersion: String?
     var systemVersion: String?
+    var performance: MigrationPerformance?
 
     var total: Int { successes + failures }
+
+    var successRateText: String {
+        guard total > 0 else { return "—" }
+        return (Double(successes) / Double(total)).formatted(.percent.precision(.fractionLength(0...1)))
+    }
 }
 
 extension MigrationHistoryRecord {
@@ -38,6 +44,15 @@ extension MigrationHistoryRecord {
             "\(startedAt.ISO8601Format()) – \(finishedAt.ISO8601Format())",
             "\(L10n.tr("Succeeded")): \(successes)  \(L10n.tr("Failed")): \(failures)"
         ]
+        if let performance {
+            if let requestedCount {
+                lines.append("\(L10n.tr("Selected Videos")): \(requestedCount)")
+            }
+            lines.append(performance.attemptLabel)
+            lines.append("\(L10n.tr("Success rate of processed files")): \(successRateText)")
+            lines.append(contentsOf: performance.metrics.map { "\($0.label): \($0.value)" })
+            lines.append(contentsOf: performance.stages.map { "\($0.label): \($0.value)" })
+        }
         for item in items where item.status == .failure {
             let name = item.displayName == item.assetID ? nil : item.displayName
             lines.append([name, item.stage, item.errorMessage].compactMap { $0 }.joined(separator: " · "))
@@ -56,10 +71,10 @@ extension MigrationHistoryRecord {
         )
     }
 
-    /// Capture just this attempt's failures. A later retry has its own ID.
-    func saveErrors(from result: MigrationRunResult, to store: MigrationHistoryStoring) throws {
-        guard !result.failures.isEmpty || !result.sizeMismatches.isEmpty else { return }
+    /// Only the current attempt contributes to its metrics and failure details.
+    func recording(_ result: MigrationRunResult, performance: MigrationPerformance) -> Self {
         var record = self
+        record.performance = performance
         record.finishedAt = Date()
         record.successes = result.successCount
         record.items = result.failures.map { error in
@@ -80,6 +95,6 @@ extension MigrationHistoryRecord {
             ))
         }
         record.failures = record.items.count
-        try store.append(record)
+        return record
     }
 }

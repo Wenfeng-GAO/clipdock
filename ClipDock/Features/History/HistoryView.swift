@@ -20,6 +20,10 @@ struct HistoryView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(r.finishedAt, format: Date.FormatStyle(date: .numeric, time: .standard))
                                 .font(.headline)
+                            if let performance = r.performance {
+                                Text(verbatim: "\(performance.attemptLabel) · \(performance.durationText) · \(performance.effectiveSpeedText)")
+                                    .font(.subheadline.monospacedDigit())
+                            }
                             Text(verbatim: r.targetFolderPath)
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
@@ -29,7 +33,7 @@ struct HistoryView: View {
                         }
                     }
                 }
-                Text("Up to 20 recent attempts with errors are stored on this iPhone.")
+                Text("This iPhone keeps the last 20 attempts with errors and the last 20 without errors.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else {
@@ -54,6 +58,29 @@ struct HistoryDetailView: View {
 
     var body: some View {
         List {
+            if let performance = record.performance {
+                Section {
+                    LabeledContent("Success rate of processed files", value: record.successRateText)
+                    ForEach(performance.metrics) { row in
+                        LabeledContent(row.label, value: row.value)
+                    }
+                } header: {
+                    Text(verbatim: performance.attemptLabel)
+                } footer: {
+                    Text("Effective speed counts verified bytes over elapsed time. Copy phase speed counts measured bytes over time spent copying.")
+                }
+                if !performance.stages.isEmpty {
+                    Section {
+                        ForEach(performance.stages) { row in
+                            LabeledContent(row.label, value: row.value)
+                        }
+                    } header: {
+                        Text("Time by stage")
+                    } footer: {
+                        Text("iCloud time includes the entire Photos request when download progress was reported.")
+                    }
+                }
+            }
             Section("Summary") {
                 LabeledContent("Last updated", value: record.finishedAt.formatted(date: .numeric, time: .standard))
                 if let version = record.appVersion {
@@ -67,35 +94,42 @@ struct HistoryDetailView: View {
                 LabeledContent("Failed", value: "\(record.failures)")
             }
 
-            Section(record.requestedCount == nil ? L10n.tr("Items") : L10n.tr("Failures")) {
-                ForEach(record.items, id: \.self) { item in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(verbatim: item.displayName ?? item.assetID)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                        Text(verbatim: item.status == .success ? L10n.tr("Succeeded") : L10n.tr("Failed"))
-                            .font(.caption)
-                            .foregroundStyle(item.status == .success ? .green : .red)
-                        if let path = item.destinationRelativePath {
-                            Text(path)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
-                        }
-                        if let msg = item.errorMessage {
-                            Text(verbatim: msg)
-                                .font(.caption)
-                                .textSelection(.enabled)
-                        }
-                    }
-                }
+            if !record.items.isEmpty {
+                itemSection
             }
         }
-        .navigationTitle("Run Details")
+        .navigationTitle(record.performance == nil ? L10n.tr("Run Details") : L10n.tr("Performance report"))
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if record.failures > 0 {
+            if record.failures > 0 || record.performance != nil {
                 ShareLink(item: record.errorReport)
+            }
+        }
+    }
+
+    private var itemSection: some View {
+        Section(record.requestedCount == nil ? L10n.tr("Items") : L10n.tr("Failures")) {
+            ForEach(record.items, id: \.self) { item in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: item.displayName ?? item.assetID)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Text(verbatim: item.status == .success ? L10n.tr("Succeeded") : L10n.tr("Failed"))
+                        .font(.caption)
+                        .foregroundStyle(item.status == .success ? .green : .red)
+                    if let path = item.destinationRelativePath {
+                        Text(path)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                    if let msg = item.errorMessage {
+                        Text(verbatim: msg)
+                            .font(.caption)
+                            .textSelection(.enabled)
+                    }
+                }
             }
         }
     }

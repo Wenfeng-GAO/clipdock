@@ -83,6 +83,7 @@ final class MockVideoLibraryService: VideoLibraryServicing {
 
 final class MockVideoMigrationService: VideoMigrating {
     private(set) var migrateCalls: [([String], URL)] = []
+    private(set) var retryNumbers: [Int] = []
     var resultToReturn: MigrationRunResult = .init(successes: [], failures: [])
     var progressUpdatesToEmit: [MigrationProgress] = []
     var completionDelayNanoseconds: UInt64 = 0
@@ -90,10 +91,12 @@ final class MockVideoMigrationService: VideoMigrating {
     func migrateVideoAssetIDs(
         _ assetIDs: [String],
         to targetFolderURL: URL,
+        retryNumber: Int,
         progress: @escaping @Sendable (MigrationProgress) -> Void,
         onResult: @escaping @Sendable (MigrationRunResult) -> Void
     ) async {
         migrateCalls.append((assetIDs, targetFolderURL))
+        retryNumbers.append(retryNumber)
         if progressUpdatesToEmit.isEmpty {
             progress(.init(completed: assetIDs.count, total: assetIDs.count, currentFilename: nil, isIndeterminate: false))
         } else {

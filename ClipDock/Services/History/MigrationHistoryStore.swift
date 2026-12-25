@@ -35,9 +35,20 @@ final class MigrationHistoryStore: MigrationHistoryStoring {
             records.removeAll { $0.id == record.id }
             records.insert(record, at: 0)
 
+            // Successful runs must not evict the last 20 troubleshooting records.
+            var errors = 0
+            var other = 0
+            let retained = records.filter { entry in
+                if entry.failures > 0 {
+                    errors += 1
+                    return errors <= maxRecords
+                }
+                other += 1
+                return other <= maxRecords
+            }
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601
-            let data = try encoder.encode(Array(records.prefix(maxRecords)))
+            let data = try encoder.encode(retained)
             try data.write(to: fileURL, options: [.atomic])
         }
     }

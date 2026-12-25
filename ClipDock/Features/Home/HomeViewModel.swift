@@ -94,6 +94,8 @@ final class HomeViewModel: ObservableObject {
     @Published var isMigrating = false
     @Published var migrationProgress: MigrationProgress?
     @Published var lastMigrationResult: MigrationRunResult?
+    @Published private(set) var latestAttempt: MigrationHistoryRecord?
+    private var retryNumber = 0
     /// Latest finished batch, persisted so the home card survives relaunch. Nil until one copies something.
     @Published private(set) var lastMigrationSummary: LastMigrationSummary?
     /// Per-file copy + size-check state for the latest batch. Empty before the first run.
@@ -383,6 +385,7 @@ final class HomeViewModel: ObservableObject {
         selectedKnownSizeCount = 0
         selectedTotalKnownBytes = 0
         lastMigrationResult = nil
+        latestAttempt = nil
         copyItems = []
         copySessionStartedAt = nil
         isMigrationSessionVisible = false
@@ -781,6 +784,7 @@ final class HomeViewModel: ObservableObject {
         }
         isMigrationSessionVisible = true
         lastMigrationResult = nil
+        retryNumber = 0
         runMigration(assetIDs: assetIDs)
     }
 
@@ -821,12 +825,12 @@ final class HomeViewModel: ObservableObject {
             copyItems[index].actualBytes = nil
             copyItems[index].destinationURL = nil
         }
+        retryNumber += 1
         runMigration(assetIDs: ids)
     }
 
     func stopMigration() {
         guard isMigrating else { return }
-        migrationGeneration += 1
         migrationTask?.cancel()
         migrationTask = nil
         isMigrating = false
@@ -915,6 +919,8 @@ final class HomeViewModel: ObservableObject {
         migrationTask?.cancel()
         migrationGeneration += 1
         let generation = migrationGeneration
+        let attemptNumber = retryNumber
+        latestAttempt = nil
         copySessionStartedAt = now()
         isMigrating = true
         migrationProgress = MigrationProgress(
@@ -926,15 +932,24 @@ final class HomeViewModel: ObservableObject {
 
         migrationTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            await self.videoMigrationService.migrateVideoAssetIDs(assetIDs, to: folderURL) { [weak self] progress in
+            await self.videoMigrationService.migrateVideoAssetIDs(
+                assetIDs, to: folderURL, retryNumber: attemptNumber
+            ) { [weak self] progress in
                 Task { @MainActor in
-                    guard let self, self.migrationGeneration == generation else { return }
+                    guard let self, self.migrationGeneration == generation, self.isMigrating else { return }
                     self.applyMigrationProgress(progress)
                 }
             } onResult: { [weak self] result in
                 Task { @MainActor in
                     guard let self, self.migrationGeneration == generation else { return }
-                    self.finishMigration(result, scopedAssetIDs: assetIDs)
+                    self.latestAttempt = result.report
+                    if self.isMigrating {
+                        self.finishMigration(result, scopedAssetIDs: assetIDs)
+                    }
+                    if let reason = result.historySaveError {
+                        let warning = L10n.tr("Could not save migration history. %@", reason)
+                        self.alertMessage = [self.alertMessage, warning].compactMap { $0 }.joined(separator: "\n")
+                    }
                 }
             }
         }
@@ -1016,10 +1031,6 @@ final class HomeViewModel: ObservableObject {
                 batch.successCount,
                 batch.failureCount
             )
-        }
-        if let reason = result.historySaveError {
-            let warning = L10n.tr("Could not save migration history. %@", reason)
-            alertMessage = [alertMessage, warning].compactMap { $0 }.joined(separator: "\n")
         }
     }
 

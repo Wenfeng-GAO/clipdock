@@ -31,6 +31,7 @@ struct MigrationRunResult: Sendable {
     /// Copied files whose destination size did not match the source. These are never deleted.
     var sizeMismatches: [MigrationSizeMismatch] = []
     var historySaveError: String? = nil
+    var report: MigrationHistoryRecord? = nil
 
     var successCount: Int { successes.count }
     var failureCount: Int { failures.count }

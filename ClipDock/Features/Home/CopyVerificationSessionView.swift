@@ -4,6 +4,7 @@ import SwiftUI
 struct CopyVerificationSessionView: View {
     @ObservedObject var viewModel: HomeViewModel
     @State private var isShowingFailures = false
+    @State private var report: MigrationHistoryRecord?
 
     private let bannerColor = Color(red: 212.0 / 255.0, green: 160.0 / 255.0, blue: 23.0 / 255.0)
     private let mismatchColor = Color(red: 214.0 / 255.0, green: 69.0 / 255.0, blue: 69.0 / 255.0)
@@ -13,8 +14,15 @@ struct CopyVerificationSessionView: View {
         let eligibility = stats.eligibility
 
         VStack(alignment: .leading, spacing: 14) {
-            Text(sessionTitle(eligibility))
-                .font(.headline)
+            HStack {
+                Text(sessionTitle(eligibility))
+                    .font(.headline)
+                Spacer()
+                if !viewModel.isMigrating, let attempt = viewModel.latestAttempt {
+                    Button(L10n.tr("Performance report")) { report = attempt }
+                        .font(.subheadline)
+                }
+            }
 
             Text("\(stats.numerator) / \(stats.totalCount)")
                 .font(.system(size: 44, weight: .bold, design: .rounded))
@@ -69,6 +77,16 @@ struct CopyVerificationSessionView: View {
         .sheet(isPresented: $isShowingFailures) {
             MigrationFailuresView(failures: viewModel.lastMigrationResult?.failures ?? []) {
                 isShowingFailures = false
+            }
+        }
+        .sheet(item: $report) { attempt in
+            NavigationStack {
+                HistoryDetailView(record: attempt)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(L10n.tr("Done")) { report = nil }
+                        }
+                    }
             }
         }
     }

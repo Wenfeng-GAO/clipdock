@@ -62,6 +62,7 @@ protocol VideoMigrating {
     func migrateVideoAssetIDs(
         _ assetIDs: [String],
         to targetFolderURL: URL,
+        retryNumber: Int,
         progress: @escaping @Sendable (MigrationProgress) -> Void,
         onResult: @escaping @Sendable (MigrationRunResult) -> Void
     ) async
@@ -75,16 +76,21 @@ struct VideoMigrationService: VideoMigrating {
     func migrateVideoAssetIDs(
         _ assetIDs: [String],
         to targetFolderURL: URL,
+        retryNumber: Int = 0,
         progress: @escaping @Sendable (MigrationProgress) -> Void,
         onResult: @escaping @Sendable (MigrationRunResult) -> Void
     ) async {
         guard !assetIDs.isEmpty else { return }
 
+        let profiler = MigrationProfiler(retryNumber: retryNumber)
         let attempt = MigrationHistoryRecord.begin(target: targetFolderURL, requestedCount: assetIDs.count)
         func finish(_ result: MigrationRunResult) {
             var completed = result
+            let status: MigrationPerformance.Status = result.totalCount < assetIDs.count ? .stopped : .finished
+            let record = attempt.recording(result, performance: profiler.snapshot(status))
+            completed.report = record
             do {
-                try attempt.saveErrors(from: result, to: historyStore)
+                try historyStore.append(record)
             } catch {
                 completed.historySaveError = Self.details(error)
                 Logger().error("Could not save migration history: \(error.localizedDescription)")
@@ -98,6 +104,7 @@ struct VideoMigrationService: VideoMigrating {
             finish(MigrationRunResult(successes: [], failures: failures))
         }
 
+        profiler.enter(.coordination)
         guard targetFolderURL.startAccessingSecurityScopedResource() else {
             failBatch(.targetFolderPermissionExpired)
             return
@@ -112,7 +119,7 @@ struct VideoMigrationService: VideoMigrating {
             return
         }
 
-        let result = await copyVideos(assetIDs, to: targetFolderURL, attempt: attempt, progress: progress)
+        let result = await copyVideos(assetIDs, to: targetFolderURL, attempt: attempt, profiler: profiler, progress: progress)
         finish(result)
     }
 
@@ -121,8 +128,10 @@ struct VideoMigrationService: VideoMigrating {
         _ assetIDs: [String],
         to targetFolderURL: URL,
         attempt: MigrationHistoryRecord,
+        profiler: MigrationProfiler,
         progress: @Sendable (MigrationProgress) -> Void
     ) async -> MigrationRunResult {
+        profiler.enter(.prepare)
         let assets = PHAsset.fetchAssets(withLocalIdentifiers: assetIDs, options: nil)
         var assetsByID: [String: PHAsset] = [:]
         assets.enumerateObjects { asset, _, _ in assetsByID[asset.localIdentifier] = asset }
@@ -130,6 +139,7 @@ struct VideoMigrationService: VideoMigrating {
         var result = MigrationRunResult(successes: [], failures: [])
         for (index, assetID) in assetIDs.enumerated() {
             if Task.isCancelled { break }
+            profiler.beginItem()
             var file = MigrationFileSnapshot(
                 assetID: assetID, displayName: assetID, expectedBytes: 0,
                 actualBytes: nil, destinationURL: nil, status: .copying
@@ -149,8 +159,9 @@ struct VideoMigrationService: VideoMigrating {
                 ))
 
                 let outputName = makeOutputFilename(asset: asset, originalFilename: resource.originalFilename)
+                profiler.enter(.coordination)
                 let destination = uniqueDestinationURL(folderURL: targetFolderURL, filename: outputName)
-                let verification = try await export(asset: asset, resource: resource, to: destination)
+                let verification = try await export(asset: asset, resource: resource, to: destination, profiler: profiler)
                 file.status = CopySizeVerifier.status(for: verification)
                 switch verification {
                 case .match(let bytes):
@@ -184,10 +195,10 @@ struct VideoMigrationService: VideoMigrating {
                 file.status = .failed(message)
             }
 
-            // A large iCloud batch may be interrupted before its final callback.
-            if !file.status.isVerified, index + 1 < assetIDs.count {
+            profiler.recordOutcome(file)
+            if index + 1 < assetIDs.count, !file.status.isVerified || profiler.checkpointDue {
                 do {
-                    try attempt.saveErrors(from: result, to: historyStore)
+                    try historyStore.append(attempt.recording(result, performance: profiler.snapshot(.checkpoint)))
                 } catch {
                     // finish() retries with the complete snapshot and surfaces any persistent failure.
                     Logger().error("Could not save migration checkpoint: \(error.localizedDescription)")
@@ -203,18 +214,25 @@ struct VideoMigrationService: VideoMigrating {
         return result
     }
 
-    private func export(asset: PHAsset, resource: PHAssetResource, to destination: URL) async throws -> SizeVerificationResult {
+    private func export(
+        asset: PHAsset, resource: PHAssetResource, to destination: URL, profiler: MigrationProfiler
+    ) async throws -> SizeVerificationResult {
+        profiler.enter(.prepare)
         let expected = AssetResourceByteCount.fileSizeBytes(of: resource)
         // An unmodified file URL avoids a second full-size copy on the phone. Keep its
         // AVAsset alive until copying is complete, including for originals fetched from iCloud.
         var originalError: String?
         do {
-            let original = try await originalVideo(for: asset)
+            let original = try await profiler.photoRequest(.prepare) { progress in
+                try await originalVideo(for: asset, progress: progress)
+            }
             defer { withExtendedLifetime(original) {} }
+            profiler.enter(.prepare)
             if let original, original.url.isFileURL,
                let bytes = CopySizeVerifier().destinationFileSizeBytes(at: original.url),
                bytes > 0, expected == nil || expected == bytes {
-                return try await copyOriginal(at: original.url, to: destination, expectedBytes: bytes)
+                profiler.recordPath(temporary: false)
+                return try await copyOriginal(at: original.url, to: destination, expectedBytes: bytes, profiler: profiler)
             }
         } catch VideoMigrationError.exportFailed(let reason) {
             originalError = reason
@@ -222,6 +240,7 @@ struct VideoMigrationService: VideoMigrating {
 
         // A composition or an unavailable URL still needs a byte-for-byte resource export.
         try Task.checkCancellation()
+        profiler.recordPath(temporary: true)
         let temp = FileManager.default.temporaryDirectory
             .appendingPathComponent("clipdock_export_\(UUID().uuidString)")
             .appendingPathExtension(destination.pathExtension)
@@ -229,7 +248,10 @@ struct VideoMigrationService: VideoMigrating {
         let options = PHAssetResourceRequestOptions()
         options.isNetworkAccessAllowed = true
         do {
-            try await PHAssetResourceManager.default().writeData(for: resource, toFile: temp, options: options)
+            try await profiler.photoRequest(.temporaryExport) { progress in
+                options.progressHandler = progress
+                try await PHAssetResourceManager.default().writeData(for: resource, toFile: temp, options: options)
+            }
         } catch {
             let reasons = [originalError, Self.details(error)].compactMap { $0 }
             throw VideoMigrationError.exportFailed(reasons.joined(separator: "\n"))
@@ -237,14 +259,15 @@ struct VideoMigrationService: VideoMigrating {
         guard let bytes = CopySizeVerifier().destinationFileSizeBytes(at: temp), bytes > 0 else {
             throw VideoMigrationError.exportFailed(L10n.tr("Photos returned an empty file."))
         }
-        return try await copyOriginal(at: temp, to: destination, expectedBytes: expected ?? bytes)
+        return try await copyOriginal(at: temp, to: destination, expectedBytes: expected ?? bytes, profiler: profiler)
     }
 
-    private func originalVideo(for asset: PHAsset) async throws -> AVURLAsset? {
+    private func originalVideo(for asset: PHAsset, progress: @escaping @Sendable (Double) -> Void) async throws -> AVURLAsset? {
         try await withCheckedThrowingContinuation { continuation in
             let options = PHVideoRequestOptions()
             options.version = .original
             options.isNetworkAccessAllowed = true
+            options.progressHandler = { fraction, _, _, _ in progress(fraction) }
             PHImageManager.default().requestAVAsset(forVideo: asset, options: options) { video, _, info in
                 if info?[PHImageCancelledKey] as? Bool == true {
                     continuation.resume(throwing: CancellationError())
@@ -257,8 +280,12 @@ struct VideoMigrationService: VideoMigrating {
         }
     }
 
-    func copyOriginal(at source: URL, to destination: URL, expectedBytes: Int64) async throws -> SizeVerificationResult {
+    func copyOriginal(
+        at source: URL, to destination: URL, expectedBytes: Int64, profiler: MigrationProfiler = MigrationProfiler()
+    ) async throws -> SizeVerificationResult {
         try Task.checkCancellation()
+        profiler.enter(.prepare)
+        defer { profiler.enter(.other) }
         // Photos may report the duration of an edit (e.g. a trim or slow motion).
         // Compare the two files that actually participate in the copy.
         let sourceDuration: TimeInterval
@@ -276,13 +303,21 @@ struct VideoMigrationService: VideoMigrating {
         }
         do {
             try Task.checkCancellation()
-            try coordinatedCopy(from: source, to: staging)
+            profiler.enter(.coordination)
+            try coordinatedCopy(from: source, to: staging, profiler: profiler)
         } catch let error as CocoaError where error.code == .fileReadNoPermission || error.code == .fileReadNoSuchFile {
             throw VideoMigrationError.exportFailed(Self.details(error))
         } catch {
             throw VideoMigrationError.copyFailed(Self.details(error))
         }
+        profiler.enter(.verification)
         let verification = sizeVerifier.verify(expectedBytes: expectedBytes, at: staging)
+        switch verification {
+        case .match(let bytes), .mismatch(_, let bytes):
+            profiler.recordWrite(bytes: bytes)
+        case .missingFile:
+            break
+        }
         guard case .match = verification else { return verification }
 
         let duration: TimeInterval
@@ -298,11 +333,13 @@ struct VideoMigrationService: VideoMigrating {
         }
         try Task.checkCancellation()
         do {
+            profiler.enter(.coordination)
             try publish(staging, to: destination)
             published = true
         } catch {
             throw VideoMigrationError.copyFailed(Self.details(error))
         }
+        profiler.enter(.verification)
         return sizeVerifier.verify(expectedBytes: expectedBytes, at: destination)
     }
 
@@ -370,7 +407,7 @@ struct VideoMigrationService: VideoMigrating {
         return folderURL.appendingPathComponent(uuidName)
     }
 
-    private func coordinatedCopy(from sourceURL: URL, to destinationURL: URL) throws {
+    private func coordinatedCopy(from sourceURL: URL, to destinationURL: URL, profiler: MigrationProfiler) throws {
         let coordinator = NSFileCoordinator()
         var coordinationError: NSError?
         var innerError: Error?
@@ -382,6 +419,8 @@ struct VideoMigrationService: VideoMigrating {
             options: [],
             error: &coordinationError
         ) { coordinatedSourceURL, coordinatedDestinationURL in
+            profiler.enter(.write)
+            defer { profiler.enter(.coordination) }
             do {
                 try FileManager.default.copyItem(at: coordinatedSourceURL, to: coordinatedDestinationURL)
             } catch {

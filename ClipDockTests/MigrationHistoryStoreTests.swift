@@ -47,8 +47,10 @@ final class MigrationHistoryStoreTests: XCTestCase {
         var result = MigrationRunResult(successes: [], failures: [
             .init(assetID: "asset-A", message: message, displayName: "IMG_001.MOV", stage: "sourceRead")
         ])
-        try attempt.saveErrors(from: result, to: store)
+        let profiler = MigrationProfiler()
+        try store.append(attempt.recording(result, performance: profiler.snapshot(.checkpoint)))
         let partial = try XCTUnwrap(MigrationHistoryStore(directory: directory).load().first)
+        XCTAssertEqual(partial.performance?.status, .checkpoint)
         XCTAssertEqual(partial.total, 1)
         XCTAssertEqual(partial.requestedCount, 4)
         XCTAssertEqual(partial.targetFolderPath, "Drive")
@@ -63,12 +65,18 @@ final class MigrationHistoryStoreTests: XCTestCase {
                   expectedBytes: 80, actualBytes: 0, fileWasMissing: true, displayName: "C.mov")
         ]
         result.successes = [.init(assetID: "asset-D", destinationURL: target.appendingPathComponent("D.mov"), bytes: 1)]
-        try attempt.saveErrors(from: result, to: store)
+        try store.append(attempt.recording(result, performance: profiler.snapshot(.finished)))
         let retry = MigrationHistoryRecord.begin(target: target, requestedCount: 1)
-        try retry.saveErrors(from: MigrationRunResult(successes: result.successes, failures: []), to: store)
+        let retryResult = MigrationRunResult(successes: result.successes, failures: [])
+        let retryMetrics = MigrationPerformance(retryNumber: 1, status: .finished, secondsByStage: ["write": 1], verifiedBytes: 1)
+        try store.append(retry.recording(retryResult, performance: retryMetrics))
         let records = try MigrationHistoryStore(directory: directory).load()
-        XCTAssertEqual(records.count, 1)
-        let record = try XCTUnwrap(records.first)
+        XCTAssertEqual(records.count, 2)
+        XCTAssertEqual(records.first?.id, retry.id)
+        XCTAssertEqual(records.first?.performance?.retryNumber, 1)
+        XCTAssertEqual(records.first?.failures, 0)
+        let record = try XCTUnwrap(records.last)
+        XCTAssertEqual(record.performance?.status, .finished)
         XCTAssertEqual(record.id, attempt.id)
         XCTAssertEqual(record.failures, 3)
         XCTAssertEqual(record.successes, 1)
@@ -94,6 +102,10 @@ final class MigrationHistoryStoreTests: XCTestCase {
             XCTAssertNil(result.historySaveError)
             do {
                 let record = try XCTUnwrap(store.load().first)
+                XCTAssertEqual(record.id, result.report?.id)
+                XCTAssertEqual(record.performance?.status, .finished)
+                XCTAssertEqual(record.performance?.verifiedBytes, 0)
+                XCTAssertNil(record.performance?.writeMBps)
                 XCTAssertEqual(record.successes, 0)
                 XCTAssertEqual(record.failures, 3)
                 XCTAssertEqual(record.items.map(\.assetID), ids)
@@ -118,13 +130,93 @@ final class MigrationHistoryStoreTests: XCTestCase {
         let store = MigrationHistoryStore(directory: directory)
         let attempt = MigrationHistoryRecord.begin(target: directory, requestedCount: 1)
         let failed = MigrationRunResult(successes: [], failures: [.init(assetID: "new", message: "error")])
-        try attempt.saveErrors(from: failed, to: store)
+        let record = attempt.recording(failed, performance: MigrationProfiler().snapshot(.finished))
+        try store.append(record)
         XCTAssertEqual(try store.load().flatMap(\.items).map(\.assetID), ["new", "old"])
+        XCTAssertNil(try store.load().last?.performance)
 
         let damaged = Data("[".utf8)
         try damaged.write(to: url)
-        XCTAssertThrowsError(try attempt.saveErrors(from: failed, to: store))
+        XCTAssertThrowsError(try store.append(record))
         XCTAssertEqual(try Data(contentsOf: url), damaged)
+    }
+
+    func testSuccessReportsHaveAnIndependentRetentionLimit() throws {
+        let store = MigrationHistoryStore(maxRecords: 2, directory: directory)
+        let failed = MigrationRunResult(successes: [], failures: [.init(assetID: "failure", message: "error")])
+        let succeeded = MigrationRunResult(successes: [.init(assetID: "ok", destinationURL: directory, bytes: 1)], failures: [])
+        for result in [failed, succeeded, succeeded, succeeded] {
+            let attempt = MigrationHistoryRecord.begin(target: directory, requestedCount: 1)
+            try store.append(attempt.recording(result, performance: MigrationProfiler().snapshot(.finished)))
+        }
+        XCTAssertEqual(try store.load().map(\.failures), [0, 0, 1])
+    }
+
+    func testStageAccountingIncludesCloudFailuresOnceAndSharesVerifiedThroughput() async throws {
+        var now = ContinuousClock.now
+        let profiler = MigrationProfiler(retryNumber: 2, now: { now })
+        XCTAssertNil(profiler.snapshot(.checkpoint).effectiveMBps)
+        do {
+            try await profiler.photoRequest(.prepare) { reportDownload in
+                now += .seconds(1)
+                reportDownload(0.3)
+                reportDownload(0.75)
+                now += .seconds(2)
+                throw URLError(.timedOut)
+            }
+            XCTFail("Expected a failed PhotoKit request")
+        } catch let error as URLError {
+            XCTAssertEqual(error.code, .timedOut)
+        }
+        profiler.recordPath(temporary: true)
+        await profiler.photoRequest(.temporaryExport) { progress in
+            progress(0)
+            now += .seconds(1)
+            progress(1)
+        }
+        profiler.enter(.coordination)
+        now += .seconds(1)
+        profiler.enter(.write)
+        now += .seconds(3)
+        profiler.recordWrite(bytes: 80_000_000)
+        profiler.recordOutcome(.init(assetID: "ok", displayName: "ok.mov", expectedBytes: 80_000_000,
+                                     actualBytes: 80_000_000, destinationURL: nil, status: .verified))
+        profiler.beginItem()
+        profiler.enter(.write)
+        now += .seconds(1)
+        profiler.recordWrite(bytes: 20_000_000)
+        profiler.enter(.verification)
+        now += .seconds(1)
+        profiler.recordOutcome(.init(assetID: "bad", displayName: "bad.mov", expectedBytes: 30_000_000,
+                                     actualBytes: 20_000_000, destinationURL: nil,
+                                     status: .mismatch(expected: 30_000_000, actual: 20_000_000)))
+        let metrics = profiler.snapshot(.stopped)
+        XCTAssertEqual(metrics.cloudRequests, 1)
+        XCTAssertEqual(metrics.seconds(.cloud), 3)
+        XCTAssertEqual(metrics.seconds(.prepare), 0)
+        XCTAssertEqual(metrics.seconds(.temporaryExport), 1)
+        XCTAssertEqual(metrics.elapsedSeconds, 10)
+        XCTAssertEqual(metrics.failedItemSeconds, 2)
+        XCTAssertEqual(metrics.knownSourceBytes, 110_000_000)
+        XCTAssertEqual(metrics.verifiedBytes, 80_000_000)
+        XCTAssertEqual(metrics.effectiveMBps, 8)
+        XCTAssertEqual(metrics.writeMBps, 25)
+        XCTAssertEqual(metrics.temporaryCount, 1)
+        let store = MigrationHistoryStore(directory: directory)
+        let result = MigrationRunResult(
+            successes: [.init(assetID: "ok", destinationURL: directory, bytes: 80_000_000)],
+            failures: [], sizeMismatches: [.init(assetID: "bad", destinationURL: directory,
+                expectedBytes: 30_000_000, actualBytes: 20_000_000, fileWasMissing: false)]
+        )
+        let attempt = MigrationHistoryRecord.begin(target: directory, requestedCount: 3)
+        try store.append(attempt.recording(result, performance: metrics))
+        let restored = try XCTUnwrap(MigrationHistoryStore(directory: directory).load().first)
+        XCTAssertEqual(restored.performance, metrics)
+        XCTAssertEqual(restored.successRateText, 0.5.formatted(.percent))
+        XCTAssertTrue(restored.errorReport.contains(L10n.tr("%.2f MB/s", 8.0)))
+        XCTAssertTrue(restored.errorReport.contains(L10n.tr("%.2f MB/s", 25.0)))
+        XCTAssertTrue(restored.errorReport.contains(L10n.tr("Copy stopped")))
+        XCTAssertEqual(restored.performance?.stages.first?.label, L10n.tr("Copy file data"))
     }
 }
 
