@@ -26,6 +26,16 @@ enum VideoMigrationError: LocalizedError {
     case copyFailed(String)
     case verificationFailed(String)
 
+    var stage: String {
+        switch self {
+        case .noTargetFolder, .targetFolderNotWritable, .targetFolderPermissionExpired: return "folderAccess"
+        case .assetNotFound, .noVideoResource: return "assetLookup"
+        case .exportFailed: return "sourceRead"
+        case .copyFailed: return "driveWrite"
+        case .verificationFailed: return "videoVerification"
+        }
+    }
+
     var errorDescription: String? {
         switch self {
         case .noTargetFolder:
@@ -60,6 +70,7 @@ protocol VideoMigrating {
 /// Exports original video resources to a chosen external folder, then size-checks each copy.
 struct VideoMigrationService: VideoMigrating {
     var sizeVerifier: any CopySizeVerifying = CopySizeVerifier()
+    var historyStore: MigrationHistoryStoring = MigrationHistoryStore()
 
     func migrateVideoAssetIDs(
         _ assetIDs: [String],
@@ -69,9 +80,26 @@ struct VideoMigrationService: VideoMigrating {
     ) async {
         guard !assetIDs.isEmpty else { return }
 
+        let attempt = MigrationHistoryRecord.begin(target: targetFolderURL, requestedCount: assetIDs.count)
+        func finish(_ result: MigrationRunResult) {
+            var completed = result
+            do {
+                try attempt.saveErrors(from: result, to: historyStore)
+            } catch {
+                completed.historySaveError = Self.details(error)
+                Logger().error("Could not save migration history: \(error.localizedDescription)")
+            }
+            onResult(completed)
+        }
+
+        func failBatch(_ error: VideoMigrationError) {
+            let message = error.localizedDescription
+            let failures = assetIDs.map { MigrationItemFailure(assetID: $0, message: message, stage: error.stage) }
+            finish(MigrationRunResult(successes: [], failures: failures))
+        }
+
         guard targetFolderURL.startAccessingSecurityScopedResource() else {
-            let message = VideoMigrationError.targetFolderPermissionExpired.localizedDescription
-            onResult(MigrationRunResult(successes: [], failures: assetIDs.map { .init(assetID: $0, message: message) }))
+            failBatch(.targetFolderPermissionExpired)
             return
         }
         defer { targetFolderURL.stopAccessingSecurityScopedResource() }
@@ -80,19 +108,19 @@ struct VideoMigrationService: VideoMigrating {
             try Data("probe".utf8).write(to: probe, options: .atomic)
             try FileManager.default.removeItem(at: probe)
         } catch {
-            let message = VideoMigrationError.copyFailed(Self.details(error)).localizedDescription
-            onResult(MigrationRunResult(successes: [], failures: assetIDs.map { .init(assetID: $0, message: message) }))
+            failBatch(.copyFailed(Self.details(error)))
             return
         }
 
-        let result = await copyVideos(assetIDs, to: targetFolderURL, progress: progress)
-        onResult(result)
+        let result = await copyVideos(assetIDs, to: targetFolderURL, attempt: attempt, progress: progress)
+        finish(result)
     }
 
     /// The caller holds access to the destination for the entire batch.
     private func copyVideos(
         _ assetIDs: [String],
         to targetFolderURL: URL,
+        attempt: MigrationHistoryRecord,
         progress: @Sendable (MigrationProgress) -> Void
     ) async -> MigrationRunResult {
         let assets = PHAsset.fetchAssets(withLocalIdentifiers: assetIDs, options: nil)
@@ -137,20 +165,33 @@ struct VideoMigrationService: VideoMigrating {
                     file.actualBytes = actual
                     result.sizeMismatches.append(.init(
                         assetID: assetID, destinationURL: destination, expectedBytes: expected,
-                        actualBytes: actual, fileWasMissing: false
+                        actualBytes: actual, fileWasMissing: false, displayName: file.displayName
                     ))
                 case .missingFile(let expected):
                     file.expectedBytes = expected
                     result.sizeMismatches.append(.init(
                         assetID: assetID, destinationURL: destination, expectedBytes: expected,
-                        actualBytes: 0, fileWasMissing: true
+                        actualBytes: 0, fileWasMissing: true, displayName: file.displayName
                     ))
                 }
             } catch {
                 if Task.isCancelled { break }
                 let message = error.localizedDescription
-                result.failures.append(.init(assetID: assetID, message: message, displayName: file.displayName))
+                result.failures.append(.init(
+                    assetID: assetID, message: message, displayName: file.displayName,
+                    stage: (error as? VideoMigrationError)?.stage ?? "sourceRead"
+                ))
                 file.status = .failed(message)
+            }
+
+            // A large iCloud batch may be interrupted before its final callback.
+            if !file.status.isVerified, index + 1 < assetIDs.count {
+                do {
+                    try attempt.saveErrors(from: result, to: historyStore)
+                } catch {
+                    // finish() retries with the complete snapshot and surfaces any persistent failure.
+                    Logger().error("Could not save migration checkpoint: \(error.localizedDescription)")
+                }
             }
 
             // The view model retains prior rows. Replaying the entire batch here stalls large selections.

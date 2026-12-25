@@ -13,6 +13,12 @@
 
 "History" = "历史";
 "View Migration History" = "查看迁移历史";
+"Last updated" = "记录时间";
+"Up to 20 recent attempts with errors are stored on this iPhone." = "这台 iPhone 会保留最近 20 次出现错误的迁移记录。";
+"Could not save migration history. %@" = "迁移记录保存失败。%@";
+"Could not read migration history. %@" = "迁移记录读取失败。%@";
+"Copy missing or unreadable. Expected %lld bytes." = "副本缺失或无法读取，原片大小为 %lld 字节。";
+"Expected %lld bytes, found %lld bytes." = "大小不一致，原片 %lld 字节，副本 %lld 字节。";
 "Latest" = "最近";
 
 "Photos Permission" = "相册权限";

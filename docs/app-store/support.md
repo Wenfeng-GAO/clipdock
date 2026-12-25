@@ -44,9 +44,13 @@ Tap **View Failures** on the results screen. For a Photos or iCloud read error, 
 
 Tap **Retry N failed** to retry only failed items. Size mismatches have a separate **Re-copy** action. Tap **Don't Delete Yet** to keep the originals and return to the picker with only unfinished items selected.
 
+From the home screen, tap **ⓘ → View Migration History** to review the last 20 attempts with errors. Select an attempt to read or share its error report. Retrying keeps the earlier error record.
+
 在拷贝结果页点 **查看失败列表**。如果相册或 iCloud 读取失败，先到「照片」中打开原片，检查网络和手机剩余空间。如果写入 U 盘失败，检查盘上剩余空间和目录权限。如果副本校验失败，保留原片并检查连接。点 **复制错误信息** 可以记录文件名和系统错误码。
 
 点 **重试失败的 N 个** 只会重试失败项。大小不一致的项目可单独点 **重拷**。点 **先不删** 会保留原片，回到挑选页时只勾选尚未通过校验的视频。
+
+在首页点 **ⓘ → 查看迁移历史**，可以查看最近 20 次出现错误的迁移。点开记录可查看或分享错误报告。重试成功后仍可查看原先的失败记录。
 
 ## Contact / 联系方式
 

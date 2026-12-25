@@ -1,22 +1,26 @@
 import SwiftUI
 
 struct HistoryView: View {
-    let records: [MigrationHistoryRecord]
+    @State private var records: [MigrationHistoryRecord]?
+    @State private var loadError: String?
 
     var body: some View {
         List {
-            if records.isEmpty {
-                Text("No history yet.")
-                    .foregroundStyle(.secondary)
-            } else {
+            if let loadError {
+                Text(verbatim: L10n.tr("Could not read migration history. %@", loadError))
+            } else if let records {
+                if records.isEmpty {
+                    Text("No history yet.")
+                        .foregroundStyle(.secondary)
+                }
                 ForEach(records) { r in
                     NavigationLink {
                         HistoryDetailView(record: r)
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(r.finishedAt, format: Date.FormatStyle(date: .numeric, time: .shortened))
+                            Text(r.finishedAt, format: Date.FormatStyle(date: .numeric, time: .standard))
                                 .font(.headline)
-                            Text(verbatim: "\(L10n.tr("Target")): \(r.targetFolderPath)")
+                            Text(verbatim: r.targetFolderPath)
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
@@ -25,9 +29,23 @@ struct HistoryView: View {
                         }
                     }
                 }
+                Text("Up to 20 recent attempts with errors are stored on this iPhone.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                ProgressView()
             }
         }
         .navigationTitle("History")
+        .task {
+            do {
+                records = try await Task.detached {
+                    try MigrationHistoryStore().load()
+                }.value
+            } catch {
+                loadError = error.localizedDescription
+            }
+        }
     }
 }
 
@@ -37,16 +55,22 @@ struct HistoryDetailView: View {
     var body: some View {
         List {
             Section("Summary") {
-                LabeledContent("Finished", value: record.finishedAt.formatted(date: .numeric, time: .shortened))
+                LabeledContent("Last updated", value: record.finishedAt.formatted(date: .numeric, time: .standard))
+                if let version = record.appVersion {
+                    LabeledContent("App Version", value: version)
+                }
+                if let requested = record.requestedCount {
+                    LabeledContent("Selected Videos", value: "\(requested)")
+                }
                 LabeledContent("Target", value: record.targetFolderPath)
                 LabeledContent("Succeeded", value: "\(record.successes)")
                 LabeledContent("Failed", value: "\(record.failures)")
             }
 
-            Section("Items") {
+            Section(record.requestedCount == nil ? L10n.tr("Items") : L10n.tr("Failures")) {
                 ForEach(record.items, id: \.self) { item in
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(item.assetID)
+                        Text(verbatim: item.displayName ?? item.assetID)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -60,15 +84,19 @@ struct HistoryDetailView: View {
                                 .lineLimit(2)
                         }
                         if let msg = item.errorMessage {
-                            Text(msg)
+                            Text(verbatim: msg)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(4)
+                                .textSelection(.enabled)
                         }
                     }
                 }
             }
         }
         .navigationTitle("Run Details")
+        .toolbar {
+            if record.failures > 0 {
+                ShareLink(item: record.errorReport)
+            }
+        }
     }
 }

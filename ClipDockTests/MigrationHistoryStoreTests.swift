@@ -2,10 +2,18 @@ import XCTest
 @testable import ClipDock
 
 final class MigrationHistoryStoreTests: XCTestCase {
+    private let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+
+    override func setUpWithError() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+    }
+
+    override func tearDownWithError() throws {
+        try FileManager.default.removeItem(at: directory)
+    }
+
     func testAppendAndLoadHonorsMaxRecords() throws {
-        let store = MigrationHistoryStore(maxRecords: 3)
-        try? store.clear()
-        defer { try? store.clear() }
+        let store = MigrationHistoryStore(maxRecords: 3, directory: directory)
 
         func record(_ n: Int) -> MigrationHistoryRecord {
             MigrationHistoryRecord(
@@ -29,6 +37,94 @@ final class MigrationHistoryStoreTests: XCTestCase {
         XCTAssertEqual(loaded[0].targetFolderPath, "target-4")
         XCTAssertEqual(loaded[1].targetFolderPath, "target-3")
         XCTAssertEqual(loaded[2].targetFolderPath, "target-2")
+    }
+
+    func testPartialRunSurvivesReopenAndRetryPreservesOriginalErrors() throws {
+        let store = MigrationHistoryStore(directory: directory)
+        let target = directory.appendingPathComponent("Drive")
+        let attempt = MigrationHistoryRecord.begin(target: target, requestedCount: 4)
+        let message = VideoMigrationError.exportFailed("PHPhotosErrorDomain (3169)").localizedDescription
+        var result = MigrationRunResult(successes: [], failures: [
+            .init(assetID: "asset-A", message: message, displayName: "IMG_001.MOV", stage: "sourceRead")
+        ])
+        try attempt.saveErrors(from: result, to: store)
+        let partial = try XCTUnwrap(MigrationHistoryStore(directory: directory).load().first)
+        XCTAssertEqual(partial.total, 1)
+        XCTAssertEqual(partial.requestedCount, 4)
+        XCTAssertEqual(partial.targetFolderPath, "Drive")
+        XCTAssertEqual(partial.items.first?.errorMessage, message)
+        XCTAssertNotNil(partial.systemVersion)
+        XCTAssertNotNil(partial.appVersion)
+
+        result.sizeMismatches = [
+            .init(assetID: "asset-B", destinationURL: target.appendingPathComponent("B.mov"),
+                  expectedBytes: 6_000_000_000, actualBytes: 32, fileWasMissing: false, displayName: "B.mov"),
+            .init(assetID: "asset-C", destinationURL: target.appendingPathComponent("C.mov"),
+                  expectedBytes: 80, actualBytes: 0, fileWasMissing: true, displayName: "C.mov")
+        ]
+        result.successes = [.init(assetID: "asset-D", destinationURL: target.appendingPathComponent("D.mov"), bytes: 1)]
+        try attempt.saveErrors(from: result, to: store)
+        let retry = MigrationHistoryRecord.begin(target: target, requestedCount: 1)
+        try retry.saveErrors(from: MigrationRunResult(successes: result.successes, failures: []), to: store)
+        let records = try MigrationHistoryStore(directory: directory).load()
+        XCTAssertEqual(records.count, 1)
+        let record = try XCTUnwrap(records.first)
+        XCTAssertEqual(record.id, attempt.id)
+        XCTAssertEqual(record.failures, 3)
+        XCTAssertEqual(record.successes, 1)
+        XCTAssertEqual(record.items.map(\.stage), ["sourceRead", "sizeVerification", "sizeVerification"])
+        XCTAssertEqual(record.items[1].expectedBytes, 6_000_000_000)
+        XCTAssertEqual(record.items[1].bytes, 32)
+        XCTAssertNil(record.items[2].bytes)
+        XCTAssertTrue(record.errorReport.contains("IMG_001.MOV"))
+        XCTAssertTrue(record.errorReport.contains("PHPhotosErrorDomain (3169)"))
+        XCTAssertTrue(record.errorReport.contains(L10n.tr("Copy missing or unreadable. Expected %lld bytes.", Int64(80))))
+        XCTAssertFalse(record.errorReport.contains("asset-A"))
+        XCTAssertFalse(record.errorReport.contains(directory.path))
+    }
+
+    func testBatchFolderErrorSavedByMigrationServiceBeforeCallback() async throws {
+        let store = MigrationHistoryStore(directory: directory)
+        let service = VideoMigrationService(historyStore: store)
+        let unavailable = directory.appendingPathComponent("missing")
+        let ids = ["A", "B", "C"]
+        let callback = expectation(description: "received batch failure")
+        await service.migrateVideoAssetIDs(ids, to: unavailable, progress: { _ in }) { result in
+            XCTAssertEqual(result.failureCount, 3)
+            XCTAssertNil(result.historySaveError)
+            do {
+                let record = try XCTUnwrap(store.load().first)
+                XCTAssertEqual(record.successes, 0)
+                XCTAssertEqual(record.failures, 3)
+                XCTAssertEqual(record.items.map(\.assetID), ids)
+                XCTAssertEqual(record.items.map(\.errorMessage), result.failures.map(\.message))
+                XCTAssertTrue(record.items.allSatisfy { $0.stage == "folderAccess" || $0.stage == "driveWrite" })
+            } catch {
+                XCTFail("Reading saved failures: \(error)")
+            }
+            callback.fulfill()
+        }
+        await fulfillment(of: [callback], timeout: 2)
+    }
+
+    func testLegacyHistoryRetainedAndCorruptFileIsNotOverwritten() throws {
+        let url = directory.appendingPathComponent("migration_history.json")
+        let legacy = """
+        [{"id":"981F8D83-9361-4208-A1BE-F5B9B3F17FE1","startedAt":"2026-02-12T13:53:46Z",
+        "finishedAt":"2026-02-12T13:54:00Z","targetFolderPath":"Drive","successes":1,
+        "failures":0,"items":[{"assetID":"old","status":"success","bytes":10}]}]
+        """
+        try Data(legacy.utf8).write(to: url)
+        let store = MigrationHistoryStore(directory: directory)
+        let attempt = MigrationHistoryRecord.begin(target: directory, requestedCount: 1)
+        let failed = MigrationRunResult(successes: [], failures: [.init(assetID: "new", message: "error")])
+        try attempt.saveErrors(from: failed, to: store)
+        XCTAssertEqual(try store.load().flatMap(\.items).map(\.assetID), ["new", "old"])
+
+        let damaged = Data("[".utf8)
+        try damaged.write(to: url)
+        XCTAssertThrowsError(try attempt.saveErrors(from: failed, to: store))
+        XCTAssertEqual(try Data(contentsOf: url), damaged)
     }
 }
 

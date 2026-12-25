@@ -11,6 +11,9 @@ struct MigrationHistoryItem: Codable, Hashable {
     var destinationRelativePath: String?
     var bytes: Int64?
     var errorMessage: String?
+    var displayName: String?
+    var stage: String?
+    var expectedBytes: Int64?
 }
 
 struct MigrationHistoryRecord: Codable, Identifiable, Hashable {
@@ -21,6 +24,62 @@ struct MigrationHistoryRecord: Codable, Identifiable, Hashable {
     var successes: Int
     var failures: Int
     var items: [MigrationHistoryItem]
+    var requestedCount: Int?
+    var appVersion: String?
+    var systemVersion: String?
 
     var total: Int { successes + failures }
+}
+
+extension MigrationHistoryRecord {
+    var errorReport: String {
+        var lines = [
+            ["ClipDock", appVersion, systemVersion].compactMap { $0 }.joined(separator: " · "),
+            "\(startedAt.ISO8601Format()) – \(finishedAt.ISO8601Format())",
+            "\(L10n.tr("Succeeded")): \(successes)  \(L10n.tr("Failed")): \(failures)"
+        ]
+        for item in items where item.status == .failure {
+            let name = item.displayName == item.assetID ? nil : item.displayName
+            lines.append([name, item.stage, item.errorMessage].compactMap { $0 }.joined(separator: " · "))
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    static func begin(target: URL, requestedCount: Int) -> Self {
+        let now = Date()
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        return Self(
+            id: UUID(), startedAt: now, finishedAt: now, targetFolderPath: target.lastPathComponent,
+            successes: 0, failures: 0, items: [], requestedCount: requestedCount,
+            appVersion: "\(version) (\(build))", systemVersion: ProcessInfo.processInfo.operatingSystemVersionString
+        )
+    }
+
+    /// Capture just this attempt's failures. A later retry has its own ID.
+    func saveErrors(from result: MigrationRunResult, to store: MigrationHistoryStoring) throws {
+        guard !result.failures.isEmpty || !result.sizeMismatches.isEmpty else { return }
+        var record = self
+        record.finishedAt = Date()
+        record.successes = result.successCount
+        record.items = result.failures.map { error in
+            MigrationHistoryItem(
+                assetID: error.assetID, status: .failure, errorMessage: error.message,
+                displayName: error.displayName, stage: error.stage
+            )
+        }
+        for mismatch in result.sizeMismatches {
+            let message = mismatch.fileWasMissing
+                ? L10n.tr("Copy missing or unreadable. Expected %lld bytes.", mismatch.expectedBytes)
+                : L10n.tr("Expected %lld bytes, found %lld bytes.", mismatch.expectedBytes, mismatch.actualBytes)
+            record.items.append(MigrationHistoryItem(
+                assetID: mismatch.assetID, status: .failure,
+                destinationRelativePath: mismatch.destinationURL.lastPathComponent,
+                bytes: mismatch.fileWasMissing ? nil : mismatch.actualBytes, errorMessage: message,
+                displayName: mismatch.displayName, stage: "sizeVerification", expectedBytes: mismatch.expectedBytes
+            ))
+        }
+        record.failures = record.items.count
+        try store.append(record)
+    }
 }

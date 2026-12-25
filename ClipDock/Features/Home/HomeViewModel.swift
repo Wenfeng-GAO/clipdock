@@ -108,10 +108,6 @@ final class HomeViewModel: ObservableObject {
     /// Presented after originals move to Recently Deleted.
     @Published private(set) var deletionResultModel: DeletionResultViewModel?
 
-    // M8: history
-    // 1.0: no History UI (keep only last-run result in-memory).
-    // The home card reads `lastMigrationSummary` and does not link to a history screen.
-
     private(set) var hasLoadedInitialData = false
     private(set) var hasCompletedScan = false
 
@@ -1020,6 +1016,10 @@ final class HomeViewModel: ObservableObject {
                 batch.successCount,
                 batch.failureCount
             )
+        }
+        if let reason = result.historySaveError {
+            let warning = L10n.tr("Could not save migration history. %@", reason)
+            alertMessage = [alertMessage, warning].compactMap { $0 }.joined(separator: "\n")
         }
     }
 

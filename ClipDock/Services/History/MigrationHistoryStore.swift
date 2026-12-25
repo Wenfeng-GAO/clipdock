@@ -7,43 +7,46 @@ protocol MigrationHistoryStoring {
 }
 
 final class MigrationHistoryStore: MigrationHistoryStoring {
+    private static let writes = DispatchQueue(label: "com.wenfeng.clipdock.migration-history")
     private let fileURL: URL
     private let maxRecords: Int
 
-    init(maxRecords: Int = 20) {
+    init(maxRecords: Int = 20, directory: URL = .documentsDirectory) {
         self.maxRecords = maxRecords
-
-        let base = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-        self.fileURL = base.appendingPathComponent("migration_history.json")
+        self.fileURL = directory.appendingPathComponent("migration_history.json")
     }
 
     func load() throws -> [MigrationHistoryRecord] {
-        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+        let data: Data
+        do {
+            data = try Data(contentsOf: fileURL)
+        } catch CocoaError.fileReadNoSuchFile {
             return []
         }
-        let data = try Data(contentsOf: fileURL)
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return try decoder.decode([MigrationHistoryRecord].self, from: data)
     }
 
     func append(_ record: MigrationHistoryRecord) throws {
-        var records = (try? load()) ?? []
-        records.insert(record, at: 0)
-        if records.count > maxRecords {
-            records = Array(records.prefix(maxRecords))
-        }
+        try Self.writes.sync {
+            var records = try load()
+            // Each checkpoint replaces only the earlier snapshot of this attempt.
+            records.removeAll { $0.id == record.id }
+            records.insert(record, at: 0)
 
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
-        let data = try encoder.encode(records)
-        try data.write(to: fileURL, options: [.atomic])
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            let data = try encoder.encode(Array(records.prefix(maxRecords)))
+            try data.write(to: fileURL, options: [.atomic])
+        }
     }
 
     func clear() throws {
-        if FileManager.default.fileExists(atPath: fileURL.path) {
-            try FileManager.default.removeItem(at: fileURL)
+        try Self.writes.sync {
+            if FileManager.default.fileExists(atPath: fileURL.path) {
+                try FileManager.default.removeItem(at: fileURL)
+            }
         }
     }
 }

@@ -589,6 +589,9 @@ struct HomeView: View {
                         .foregroundStyle(.secondary)
 
                     LabeledContent(L10n.tr("App Version"), value: appVersionText)
+                    NavigationLink(L10n.tr("View Migration History")) {
+                        HistoryView()
+                    }
                 }
                 Section {
                     Link(
