@@ -1,0 +1,88 @@
+docs/app-store/support.md
+  s_b3f60349954b52::t_a51fb0dc643d47 47,53
+ClipDockTests/TestDoubles.swift
+  s_b3f60349954b52::t_9311b160ae5f0f 86,94,99
+ClipDockTests/VideoMigrationServiceTests.swift
+  s_b3f60349954b52::t_bf21c391ddd93f 21-28
+ClipDock/Features/Home/HomeViewModel.swift
+  s_b3f60349954b52::t_f4ef00c800ae35 97-98,388,787,828,922-923,935-937,939,945-952
+ClipDock/Services/Migration/MigrationPerformance.swift
+  s_b3f60349954b52::t_442afb9f140fc9 82,93-99
+  s_b3f60349954b52::t_0cf818217a7a9f 1-20,22-50,52-60,71-72,74-81,83-92,100-121,125,127-137
+  s_b3f60349954b52::t_a51fb0dc643d47 21,51,61-70,73,122-124,126
+ClipDock/Resources/en.lproj/Localizable.strings
+  s_b3f60349954b52::t_d16fb2954a3d05 17-18,21-37,39-43
+  s_b3f60349954b52::t_a51fb0dc643d47 19-20
+  s_b3f60349954b52::t_442afb9f140fc9 38,44
+ClipDock/Models/Migration/MigrationHistoryRecord.swift
+  s_b3f60349954b52::t_f4ef00c800ae35 30,47-51,53-55,74-75,77,98
+  s_b3f60349954b52::t_a51fb0dc643d47 33-37,52
+ClipDock/Services/History/MigrationHistoryStore.swift
+  s_b3f60349954b52::t_f4ef00c800ae35 38-48,51
+ClipDock/Features/History/PerformanceText.swift
+  s_b3f60349954b52::t_a51fb0dc643d47 46
+  s_b3f60349954b52::t_ff6187449b452a 1-45,47-77
+ClipDock/Models/Migration/MigrationRunResult.swift
+  s_b3f60349954b52::t_9311b160ae5f0f 34
+ClipDock/Services/Migration/VideoMigrationService.swift
+  s_b3f60349954b52::t_a51fb0dc643d47 142
+  s_b3f60349954b52::t_442afb9f140fc9 226-227,251-252,265,270
+  s_b3f60349954b52::t_9311b160ae5f0f 65,79,85,89-91,93,107,122,131,134,162,164,198-199,201,217-220,228,230,234-235,243,253-254,262,283-285,287-288,306-307,313,315-320,336,342,410,422-423
+project.yml
+  s_b3f60349954b52::t_9311b160ae5f0f 9
+ClipDock/Features/Home/CopyVerificationSessionView.swift
+  s_b3f60349954b52::t_f4ef00c800ae35 7,17-25,82-90
+  s_b3f60349954b52::t_02f39012ae3d41 91
+ClipDockTests/CopyVerificationViewModelTests.swift
+  s_b3f60349954b52::t_bf21c391ddd93f 136
+  s_b3f60349954b52::t_40029aabe7f9da 126-130,137-138,152-180
+  s_b3f60349954b52::t_1c90bc898b1aea 181-182
+ClipDock/Resources/zh-Hans.lproj/Localizable.strings
+  s_b3f60349954b52::t_1891426fb3206d 17-18,21-37,39-43
+  s_b3f60349954b52::t_a51fb0dc643d47 19-20
+  s_b3f60349954b52::t_442afb9f140fc9 38,44
+ClipDockTests/MigrationHistoryStoreTests.swift
+  s_b3f60349954b52::t_a51fb0dc643d47 180-181,184-189,199,215
+  s_b3f60349954b52::t_442afb9f140fc9 162-163,172-176
+  s_b3f60349954b52::t_bf21c391ddd93f 50-51,53,68,70-72,74-79,105-108,133-134,136,140,143-161,164-171,177-179,182-183,190-198,200-214,216-220
+ClipDock/Features/History/HistoryView.swift
+  s_b3f60349954b52::t_a51fb0dc643d47 63
+  s_b3f60349954b52::t_442afb9f140fc9 80
+  s_b3f60349954b52::t_7929483f3b82de 23-26,36,61-62,64-79,81-83,97-98,101-102,104,109-111
+  s_b3f60349954b52::t_85aab3c02c4b77 112-133
+  s_b3f60349954b52::t_c6247d12c34744 134-135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "f1e523988564fa26afdc386648d038c7659c92b0",
+  "prompts": {},
+  "sessions": {
+    "s_b3f60349954b52": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ab58-db8b-7030-b0a3-d9a6b5e6e35c",
+        "model": "codex/gpt-6.3-astra"
+      },
+      "human_author": "恒拙 <hengzhuo.gwf@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0c18e18b9beef5": 19,
+    "t_0cf818217a7a9f": 17,
+    "t_1891426fb3206d": 19,
+    "t_40029aabe7f9da": 19,
+    "t_442afb9f140fc9": 19,
+    "t_563acfda6335d0": 19,
+    "t_7929483f3b82de": 19,
+    "t_85aab3c02c4b77": 19,
+    "t_9311b160ae5f0f": 17,
+    "t_a51fb0dc643d47": 19,
+    "t_af8314f36ddb96": 19,
+    "t_bf21c391ddd93f": 19,
+    "t_c615a8123b3512": 19,
+    "t_d16fb2954a3d05": 19,
+    "t_f4ef00c800ae35": 19,
+    "t_ff6187449b452a": 19
+  }
+}
