@@ -1,0 +1,96 @@
+ClipDock/Resources/en.lproj/Localizable.strings
+  s_b3f60349954b52::t_b44ad6c9b2d299 134-135
+  s_b3f60349954b52::t_a60df71326457a 58-60,128-133,136
+ClipDockTests/LastMigrationSummaryTests.swift
+  s_b3f60349954b52::t_978d7dc634fb57 28,32
+ClipDock/Services/Selection/SelectionRulesService.swift
+  s_b3f60349954b52::t_eb1ea06ea6edf7 3,7-15,93
+ClipDock/Features/Home/HomeView.swift
+  s_b3f60349954b52::t_b44ad6c9b2d299 54-56
+  s_b3f60349954b52::t_d819dbeb80f032 9,500-507,544-560,565-570,573,578-579
+ClipDockTests/PickerFilterChipTests.swift
+  s_b3f60349954b52::t_978d7dc634fb57 6-13,42,46,50,54,203,205,234-269
+  s_9c345c5ae108b5::t_a237241d56af2b 270-271
+ClipDockTests/VideoMigrationServiceTests.swift
+  s_b3f60349954b52::t_1f38c96d7820b6 1-83
+ClipDock/Features/Home/PickerFilterChip.swift
+  s_b3f60349954b52::t_eb1ea06ea6edf7 3,5-6,9-17,23-27,42-45
+ClipDock/Resources/zh-Hans.lproj/Localizable.strings
+  s_b3f60349954b52::t_a60df71326457a 58-60,128-133,136
+  s_b3f60349954b52::t_b44ad6c9b2d299 134-135
+ClipDock/Features/Home/HomeViewModel.swift
+  s_b3f60349954b52::t_81498590ab8977 792-806,826,848-850,972,996,1008,1017,1020-1021,1045,1048
+  s_b3f60349954b52::t_eb1ea06ea6edf7 85,294-300,382,422,425-426
+  s_b3f60349954b52::t_bbc2437e51703a 842
+ClipDock/Services/Migration/VideoMigrationService.swift
+  s_b3f60349954b52::t_c9b034f06c6370 72-74,88-90,92,94-97,162,169-176,178-179,183,193-194,202-203,207-213
+  s_b3f60349954b52::t_9b60fd63e97300 27,44-46,78-84,99-100,102-103,105-107,110-126,129-134,136-140,143-146,150,152-153,156-160,163,165-168,182,184,186,190-192,195-200,204-206,217,219-233,235-238,242-245,247-258,260-261,263,265-266,268-270,273,275,287,289-293,295,332,341,345,354-370,372-373
+  s_b3f60349954b52::t_bbc2437e51703a 2,93,187,234,240-241,271-272,278-285
+  s_b3f60349954b52::t_6f59d9f9c5ba80 239
+ClipDockTests/CopyVerificationViewModelTests.swift
+  s_b3f60349954b52::t_1f38c96d7820b6 94-143
+ClipDock/Features/Home/CopyVerificationSessionView.swift
+  s_b3f60349954b52::t_b44ad6c9b2d299 77,80-82,190-192,202-203,206-212,238
+  s_b3f60349954b52::t_a60df71326457a 6,49,69-73,96-106,165-170
+  s_b3f60349954b52::t_bbc2437e51703a 16,76,78-79
+  s_b3f60349954b52::t_a35a8cccf4cf0a 74-75
+ClipDock/Features/Home/MigrationActionBar.swift
+  s_b3f60349954b52::t_a60df71326457a 10,12,15,179,186
+ClipDock/Features/Home/RulePickers/MonthPickerView.swift
+  s_b3f60349954b52::t_d819dbeb80f032 23-24,27-45,51-53,56,64,68,74-91,93-94
+docs/app-store/support.md
+  s_b3f60349954b52::t_18843c194eb8a8 8,15,41-49
+  s_b3f60349954b52::t_dc467ac49c81b3 50
+ClipDock/Models/Migration/MigrationRunResult.swift
+  s_b3f60349954b52::t_81498590ab8977 23,27-28
+ClipDock/Features/Home/HomeDashboardMetrics.swift
+  s_b3f60349954b52::t_a60df71326457a 153-160
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.2",
+  "base_commit_sha": "3692523216c66529a74d4e45a370b1c1ebdfd5cc",
+  "prompts": {},
+  "sessions": {
+    "s_9c345c5ae108b5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ab5e-46b7-7383-b5d3-ec9269fa163c",
+        "model": "codex/gpt-6.3-astra"
+      },
+      "human_author": "恒拙 <hengzhuo.gwf@antgroup.com>"
+    },
+    "s_b3f60349954b52": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ab58-db8b-7030-b0a3-d9a6b5e6e35c",
+        "model": "codex/gpt-6.3-astra"
+      },
+      "human_author": "恒拙 <hengzhuo.gwf@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_18843c194eb8a8": 1,
+    "t_1f38c96d7820b6": 1,
+    "t_56e8e3aa57e128": 1,
+    "t_63862e8a98eec5": 1,
+    "t_6f59d9f9c5ba80": 1,
+    "t_77810e6834341c": 1,
+    "t_77b055557b1749": 1,
+    "t_81498590ab8977": 1,
+    "t_86223d6cbf3050": 1,
+    "t_978d7dc634fb57": 1,
+    "t_9a863fe1f95bb1": 1,
+    "t_9b60fd63e97300": 1,
+    "t_a60df71326457a": 1,
+    "t_b44ad6c9b2d299": 1,
+    "t_bbc2437e51703a": 1,
+    "t_c9b034f06c6370": 1,
+    "t_d819dbeb80f032": 1,
+    "t_dc2eba9bf28864": 1,
+    "t_eb1ea06ea6edf7": 1,
+    "t_eb2b2f9da70148": 1,
+    "t_fe56d76cd7cac2": 1,
+    "t_fe717c9a151ac1": 1
+  }
+}
