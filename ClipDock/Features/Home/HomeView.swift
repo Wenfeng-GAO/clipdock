@@ -6,6 +6,8 @@ struct HomeView: View {
     @State private var isShowingFailures = false
     @State private var isShowingAbout = false
     @State private var retryFromHistory: MigrationHistoryRecord?
+    @State private var pendingReview: CopyReview?
+    @State private var copyReview: CopyReview?
     @State private var isShowingPicker = false
     @State private var isShowingMonths = false
     @State private var isShowingDriveDetails = false
@@ -69,11 +71,35 @@ struct HomeView: View {
             }
         }
         .sheet(isPresented: $isShowingAbout, onDismiss: {
+            if let pendingReview {
+                copyReview = pendingReview
+                self.pendingReview = nil
+                return
+            }
             guard let record = retryFromHistory else { return }
             retryFromHistory = nil
             if viewModel.selectUnfinished(record) { openPickerIfAllowed() }
         }) {
             aboutSheet
+        }
+        .sheet(item: $copyReview) { review in
+            CopyReviewView(review: review) {
+                viewModel.scanVideos()
+                viewModel.alertMessage = L10n.tr("Deleted %d original video(s).", review.assetIDs.count)
+            }
+        }
+        .task {
+            // A local launch can open a specific history review. The view requires
+            // a new comparison and explicit confirmation before any deletion.
+            guard let id = ProcessInfo.processInfo.environment["CLIPDOCK_REVIEW_ID"] else { return }
+            do {
+                let records = try await Task.detached { try MigrationHistoryStore().load() }.value
+                if let record = records.first(where: { $0.id.uuidString == id }), !viewModel.isMigrating {
+                    copyReview = CopyReview(record: record, history: records)
+                }
+            } catch {
+                viewModel.alertMessage = error.localizedDescription
+            }
         }
         .sheet(isPresented: $isShowingDriveDetails) {
             driveDetailsSheet
@@ -604,7 +630,10 @@ struct HomeView: View {
 
                     LabeledContent(L10n.tr("App Version"), value: appVersionText)
                     NavigationLink(L10n.tr("View Migration History")) {
-                        HistoryView { record in
+                        HistoryView { review in
+                            pendingReview = review
+                            isShowingAbout = false
+                        } onSelectUnfinished: { record in
                             retryFromHistory = record
                             isShowingAbout = false
                         }

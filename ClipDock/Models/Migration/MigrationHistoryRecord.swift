@@ -30,6 +30,7 @@ struct MigrationHistoryRecord: Codable, Identifiable, Hashable {
     var performance: MigrationPerformance?
     var pendingAssetIDs: [String]?
     var destinationIssue: String?
+    var verifiedAssetIDs: [String]?
 
     var unfinishedAssetIDs: Set<String> {
         let failed = items.filter { $0.status == .failure }.map(\.assetID)
@@ -60,6 +61,9 @@ extension MigrationHistoryRecord {
             lines.append("\(L10n.tr("Success rate of processed files")): \(successRateText)")
             lines.append(contentsOf: performance.metrics.map { "\($0.label): \($0.value)" })
             lines.append(contentsOf: performance.stages.map { "\($0.label): \($0.value)" })
+            if performance.wallSeconds != nil {
+                lines.append(L10n.tr("Stage percentages use cumulative work time. Parallel tasks overlap."))
+            }
         }
         if let destinationIssue { lines.append(destinationIssue) }
         if let pendingAssetIDs {
@@ -89,6 +93,9 @@ extension MigrationHistoryRecord {
         record.performance = performance
         record.pendingAssetIDs = result.pendingAssetIDs.isEmpty ? nil : result.pendingAssetIDs
         record.destinationIssue = result.destinationIssue
+        if result.destinationIssue != nil || !result.pendingAssetIDs.isEmpty {
+            record.verifiedAssetIDs = result.successes.map(\.assetID)
+        }
         record.finishedAt = Date()
         record.successes = result.successCount
         record.items = result.failures.map { error in

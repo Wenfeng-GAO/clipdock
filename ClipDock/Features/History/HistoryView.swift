@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct HistoryView: View {
+    let onReview: (CopyReview) -> Void
     let onSelectUnfinished: (MigrationHistoryRecord) -> Void
     @State private var records: [MigrationHistoryRecord]?
     @State private var loadError: String?
@@ -16,7 +17,10 @@ struct HistoryView: View {
                 }
                 ForEach(records) { r in
                     NavigationLink {
-                        HistoryDetailView(record: r, onSelectUnfinished: onSelectUnfinished)
+                        HistoryDetailView(
+                            record: r, onSelectUnfinished: onSelectUnfinished,
+                            review: CopyReview(record: r, history: records), onReview: onReview
+                        )
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(r.finishedAt, format: Date.FormatStyle(date: .numeric, time: .standard))
@@ -57,12 +61,14 @@ struct HistoryView: View {
 struct HistoryDetailView: View {
     let record: MigrationHistoryRecord
     var onSelectUnfinished: ((MigrationHistoryRecord) -> Void)? = nil
+    var review: CopyReview?
+    var onReview: ((CopyReview) -> Void)?
 
     var body: some View {
         List {
-            if let issue = record.destinationIssue {
+            if record.destinationIssue != nil || record.pendingAssetIDs != nil {
                 Section {
-                    Text(verbatim: issue)
+                    if let issue = record.destinationIssue { Text(verbatim: issue) }
                     if let pending = record.pendingAssetIDs {
                         Text(verbatim: L10n.tr("%d videos not started", pending.count))
                     }
@@ -72,6 +78,9 @@ struct HistoryDetailView: View {
                 Button(L10n.tr("Select %d unfinished videos", record.unfinishedAssetIDs.count)) {
                     onSelectUnfinished(record)
                 }
+            }
+            if let review, let onReview {
+                Button(L10n.tr("Recheck %d copies", review.assetIDs.count)) { onReview(review) }
             }
             if let performance = record.performance {
                 Section {
@@ -92,6 +101,9 @@ struct HistoryDetailView: View {
                     } header: {
                         Text("Time by stage")
                     } footer: {
+                        if performance.wallSeconds != nil {
+                            Text("Stage percentages use cumulative work time. Parallel tasks overlap.")
+                        }
                         Text("iCloud time includes the entire Photos request when download progress was reported.")
                     }
                 }

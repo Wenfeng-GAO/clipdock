@@ -180,6 +180,39 @@ final class CopyVerificationViewModelTests: XCTestCase {
         XCTAssertFalse(vm.isDeleteEnabled)
     }
 
+    func testLocalVideosGoFirstAndCancelledPrefetchReturnsToPending() async {
+        let library = MockVideoLibraryService()
+        let migration = MockVideoMigrationService()
+        let ids = ["cloud", "local", "other"]
+        library.fetchVideosResult = ids.enumerated().map { index, id in
+            VideoAssetSummary(id: id, creationDate: Date(timeIntervalSince1970: Double(10 - index)),
+                              duration: 1, pixelWidth: 1, pixelHeight: 1)
+        }
+        library.fetchSizesResult = ["local": 1, "other": 2]
+        library.fetchCloudEstimatesResult = ["cloud": .init(isCloudOnly: true, estimatedByteCount: 3)]
+        let vm = HomeViewModel(videoLibraryService: library, videoMigrationService: migration)
+        vm.permissionState = .authorized
+        vm.selectedFolderURL = FileManager.default.temporaryDirectory
+        vm.isFolderWritable = true
+        vm.scanVideos()
+        await TestWait.until { @MainActor in vm.hasCompletedScan }
+        vm.selectAllScannedVideos()
+        migration.progressUpdatesToEmit = [.init(
+            completed: 0, total: 3, currentFilename: "cloud", isIndeterminate: true,
+            files: [.init(assetID: "cloud", displayName: "cloud", expectedBytes: 3,
+                          actualBytes: nil, destinationURL: nil, status: .copying)]
+        )]
+        migration.resultToReturn = .init(
+            successes: [], failures: [.init(assetID: "local", message: "lost")],
+            pendingAssetIDs: ["other", "cloud"], destinationIssue: "lost"
+        )
+        vm.startMigration()
+        await TestWait.until { @MainActor in !vm.isMigrating }
+        XCTAssertEqual(migration.migrateCalls.first?.0, ["local", "other", "cloud"])
+        XCTAssertEqual(vm.copyItems.map(\.status), [.pending, .failed("lost"), .pending])
+        XCTAssertFalse(vm.isDeleteEnabled)
+    }
+
     func testLostDriveKeepsTheQueueForRelaunchAndExcludesVerifiedFromRetry() async throws {
         let migration = MockVideoMigrationService()
         let deletion = MockPhotoDeletionService()

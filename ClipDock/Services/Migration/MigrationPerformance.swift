@@ -23,7 +23,10 @@ struct MigrationPerformance: Codable, Hashable, Sendable {
     var temporaryCount = 0
     var cloudRequests = 0
 
-    var elapsedSeconds: Double { secondsByStage.values.reduce(0, +) }
+    /// Older serial reports stored only the sum of the stages.
+    var wallSeconds: Double?
+    var workSeconds: Double { secondsByStage.values.reduce(0, +) }
+    var elapsedSeconds: Double { wallSeconds ?? workSeconds }
 
     func seconds(_ stage: Stage) -> Double {
         secondsByStage[stage.rawValue, default: 0]
@@ -40,11 +43,12 @@ struct MigrationPerformance: Codable, Hashable, Sendable {
     }
 }
 
-/// Each serial operation owns the clock until the next transition. This includes time
-/// spent on failed requests and prevents counting coordinator waits as file writes.
+/// A worker owns one clock. Only the group parent combines completed snapshots.
+/// Pausing a clock excludes queue waits from stage totals without stopping wall time.
 final class MigrationProfiler {
     private var metrics: MigrationPerformance
-    private var stage: MigrationPerformance.Stage = .other
+    private var stage: MigrationPerformance.Stage? = .other
+    private let started: ContinuousClock.Instant
     private let now: () -> ContinuousClock.Instant
     private var lastTransition: ContinuousClock.Instant
     private var lastCheckpoint: ContinuousClock.Instant
@@ -53,6 +57,7 @@ final class MigrationProfiler {
     init(retryNumber: Int = 0, now: @escaping () -> ContinuousClock.Instant = { .now }) {
         self.now = now
         let start = now()
+        started = start
         lastTransition = start
         lastCheckpoint = start
         metrics = MigrationPerformance(retryNumber: retryNumber)
@@ -68,9 +73,11 @@ final class MigrationProfiler {
         itemStart = lastTransition
     }
 
-    func enter(_ next: MigrationPerformance.Stage) {
+    func enter(_ next: MigrationPerformance.Stage?) {
         let instant = now()
-        metrics.secondsByStage[stage.rawValue, default: 0] += seconds(lastTransition.duration(to: instant))
+        if let stage {
+            metrics.secondsByStage[stage.rawValue, default: 0] += seconds(lastTransition.duration(to: instant))
+        }
         stage = next
         lastTransition = instant
     }
@@ -126,11 +133,26 @@ final class MigrationProfiler {
         itemStart = nil
     }
 
+    func include(_ item: MigrationPerformance) {
+        for (stage, duration) in item.secondsByStage {
+            metrics.secondsByStage[stage, default: 0] += duration
+        }
+        metrics.knownSourceBytes += item.knownSourceBytes
+        metrics.knownSourceCount += item.knownSourceCount
+        metrics.verifiedBytes += item.verifiedBytes
+        metrics.writtenBytes += item.writtenBytes
+        metrics.failedItemSeconds += item.failedItemSeconds
+        metrics.directCount += item.directCount
+        metrics.temporaryCount += item.temporaryCount
+        metrics.cloudRequests += item.cloudRequests
+    }
+
     var checkpointDue: Bool { lastCheckpoint.duration(to: now()) >= .seconds(30) }
 
     func snapshot(_ status: MigrationPerformance.Status) -> MigrationPerformance {
         enter(.other)
         lastCheckpoint = lastTransition
+        metrics.wallSeconds = seconds(started.duration(to: lastTransition))
         metrics.status = status
         return metrics
     }

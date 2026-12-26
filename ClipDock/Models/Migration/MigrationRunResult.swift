@@ -32,7 +32,7 @@ struct MigrationRunResult: Sendable {
     var sizeMismatches: [MigrationSizeMismatch] = []
     var historySaveError: String? = nil
     var report: MigrationHistoryRecord? = nil
-    /// Queued originals that were never attempted after losing the destination.
+    /// Queued originals and cancelled in-flight work without a final outcome.
     var pendingAssetIDs: [String] = []
     var destinationIssue: String? = nil
 

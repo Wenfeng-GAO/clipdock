@@ -17,12 +17,19 @@
 "This iPhone keeps the last 20 attempts with errors and the last 20 without errors." = "本机分别保留最近 20 次有错误和 20 次无错误的迁移记录。";
 "Performance report" = "性能报告";
 "Success rate of processed files" = "已处理文件成功率";
-"Time spent on failed files" = "其中失败文件耗时";
+"Time spent on failed files" = "失败文件累计耗时";
+"Stage percentages use cumulative work time. Parallel tasks overlap." = "各阶段占比按累计工作时间计算。并行任务的时间会重叠，累计耗时可能超过实际总耗时。";
 "Prepare originals" = "准备原片";
 "Requests with iCloud downloads" = "含 iCloud 下载的请求";
 "Local temporary export" = "本地临时导出";
 "Copy file data" = "复制文件数据";
 "Verify copies" = "校验副本";
+"Recheck %d copies" = "重新核对 %d 个副本";
+"Comparing originals and copies · %d/%d" = "正在逐字节核对原片和副本 · %d/%d";
+"Could not match all copies. Check the original folder and the videos in Photos." = "未能核对全部副本，请检查原目标目录和相册原片。";
+"Connect the drive and select the original folder." = "请连接外接盘并选择原目标目录。";
+"Only identical copies qualify. Deleting originals also affects devices syncing iCloud Photos." = "全部副本与原片一致后才能删除原片。删除会同步到启用 iCloud 照片的其他设备。";
+"Move %d originals to Recently Deleted? The drive copies will be kept." = "将 %d 个原片移至「最近删除」？外接盘上的副本会保留。";
 "Folder access and file coordination" = "目录访问与文件协调";
 "Initial copy" = "首次拷贝";
 "Retry %d" = "第 %d 次重试";
@@ -171,10 +178,11 @@
 "Review unfinished videos" = "返回并选中未完成的视频";
 "Wait for the Photos scan and check library access." = "请确认相册权限，并等视频扫描完成后再试。";
 "%d selected, %d no longer accessible in Photos." = "已选中 %d 个，另有 %d 个视频当前无法从相册访问。";
-"Reconnect the drive and choose the folder again." = "请重新连接外接盘，并重新选择目标目录。";
+"Check the drive and its free space, then choose a folder again." = "请检查外接盘连接和剩余空间，再重新选择目标目录。";
+"The destination is out of space. Choose a folder with enough space." = "目标存储空间不足，拷贝已停止。请换到空间充足的目录。";
 "Destination check failed. %@" = "目标目录无法写入，拷贝已暂停。%@";
 "Three consecutive writes failed. Check the drive and folder." = "连续 3 次写入失败，拷贝已暂停。请检查外接盘和目标目录。";
-"%d videos not started" = "还有 %d 个视频尚未开始拷贝";
+"%d videos not started" = "还有 %d 个视频待处理";
 "%d failed" = "%d 个失败";
 
 "Nothing to delete." = "没有可删除的内容。";

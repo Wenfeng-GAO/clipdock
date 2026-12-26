@@ -17,12 +17,19 @@
 "This iPhone keeps the last 20 attempts with errors and the last 20 without errors." = "This iPhone keeps the last 20 attempts with errors and the last 20 without errors.";
 "Performance report" = "Performance report";
 "Success rate of processed files" = "Success rate of processed files";
-"Time spent on failed files" = "Time spent on failed files";
+"Time spent on failed files" = "Cumulative time on failed files";
+"Stage percentages use cumulative work time. Parallel tasks overlap." = "Stage percentages use cumulative work time. Parallel tasks overlap, so the sum can exceed elapsed time.";
 "Prepare originals" = "Prepare originals";
 "Requests with iCloud downloads" = "Requests with iCloud downloads";
 "Local temporary export" = "Local temporary export";
 "Copy file data" = "Copy file data";
 "Verify copies" = "Verify copies";
+"Recheck %d copies" = "Recheck %d copies";
+"Comparing originals and copies · %d/%d" = "Comparing originals and copies · %d/%d";
+"Could not match all copies. Check the original folder and the videos in Photos." = "Could not match all copies. Check the original folder and the videos in Photos.";
+"Connect the drive and select the original folder." = "Connect the drive and select the original folder.";
+"Only identical copies qualify. Deleting originals also affects devices syncing iCloud Photos." = "Only identical copies qualify. Deleting originals also affects devices syncing iCloud Photos.";
+"Move %d originals to Recently Deleted? The drive copies will be kept." = "Move %d originals to Recently Deleted? The drive copies will be kept.";
 "Folder access and file coordination" = "Folder access and file coordination";
 "Initial copy" = "Initial copy";
 "Retry %d" = "Retry %d";
@@ -171,10 +178,11 @@
 "Review unfinished videos" = "Review unfinished videos";
 "Wait for the Photos scan and check library access." = "Wait for the Photos scan and check library access.";
 "%d selected, %d no longer accessible in Photos." = "%d selected, %d no longer accessible in Photos.";
-"Reconnect the drive and choose the folder again." = "Reconnect the drive and choose the folder again.";
+"Check the drive and its free space, then choose a folder again." = "Check the drive and its free space, then choose a folder again.";
+"The destination is out of space. Choose a folder with enough space." = "The destination is out of space. Choose a folder with enough space.";
 "Destination check failed. %@" = "Destination check failed. %@";
 "Three consecutive writes failed. Check the drive and folder." = "Three consecutive writes failed. Check the drive and folder.";
-"%d videos not started" = "%d videos not started";
+"%d videos not started" = "%d videos pending";
 "%d failed" = "%d failed";
 
 "Nothing to delete." = "Nothing to delete.";

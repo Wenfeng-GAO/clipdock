@@ -157,6 +157,90 @@ final class MigrationHistoryStoreTests: XCTestCase {
         XCTAssertEqual(try store.load().map(\.failures), [0, 0, 1])
     }
 
+    func testInterruptedReviewRequiresDistinctIDsAndConsistentLegacyEvidence() throws {
+        var earlier = MigrationHistoryRecord.begin(target: directory, requestedCount: 6)
+        earlier.finishedAt = .distantPast
+        earlier.items = ["unrelated", "a", "b", "c", "d", "e"].map {
+            MigrationHistoryItem(assetID: $0, status: .failure)
+        }
+        earlier.failures = earlier.items.count
+        let current = MigrationHistoryRecord.begin(target: directory, requestedCount: 5)
+        let result = MigrationRunResult(
+            successes: ["a", "c"].map { .init(assetID: $0, destinationURL: directory, bytes: 1) },
+            failures: [.init(assetID: "b", message: "full")],
+            pendingAssetIDs: ["d", "e"], destinationIssue: "full"
+        )
+        let store = MigrationHistoryStore(directory: directory)
+        try store.append(current.recording(
+            result, performance: MigrationPerformance(retryNumber: 0, status: .stopped, verifiedBytes: 2)
+        ))
+        var saved = try XCTUnwrap(store.load().first)
+        XCTAssertEqual(CopyReview(record: saved, history: [])?.assetIDs, ["a", "c"])
+        XCTAssertEqual(saved.unfinishedAssetIDs, ["b", "d", "e"])
+        saved.verifiedAssetIDs = ["a", "a"]
+        XCTAssertNil(CopyReview(record: saved, history: []))
+        saved.verifiedAssetIDs = ["a", "d"]
+        XCTAssertNil(CopyReview(record: saved, history: []))
+        saved.verifiedAssetIDs = nil
+        XCTAssertNil(CopyReview(record: saved, history: []))
+        XCTAssertEqual(CopyReview(record: saved, history: [earlier])?.assetIDs, ["a", "c"])
+        var conflicting = earlier
+        conflicting.items[1].assetID = "different"
+        XCTAssertNil(CopyReview(record: saved, history: [earlier, conflicting]))
+        saved.pendingAssetIDs = ["d", "unknown"]
+        XCTAssertNil(CopyReview(record: saved, history: [earlier]))
+    }
+
+    func testReviewRejectsCorruptAndTruncatedCopiesAcrossChunkBoundaries() throws {
+        let file = directory.appendingPathComponent("clip.mov")
+        let bytes = Data(repeating: 42, count: 1_048_601)
+        try bytes.write(to: file)
+        let reader = try FileHandle(forReadingFrom: file)
+        defer { try? reader.close() }
+        try CopyReview.compare(bytes.prefix(2), with: reader)
+        try CopyReview.compare(bytes.dropFirst(2), with: reader)
+        XCTAssertThrowsError(try CopyReview.compare(Data([42]), with: reader))
+        var different = bytes
+        different[bytes.count - 1] = 43
+        try reader.seek(toOffset: 0)
+        XCTAssertThrowsError(try CopyReview.compare(different, with: reader))
+        let names = ["clip_2.mov", "clip.mov", "clip1.mov", "clip_3.jpg", "clip_4.MOV"]
+        let options = CopyReview.copies(named: "clip.mov", in: names.map { directory.appendingPathComponent($0) })
+        XCTAssertEqual(options.map(\.lastPathComponent), ["clip.mov", "clip_2.mov", "clip_4.MOV"])
+    }
+
+    func testParallelReportUsesWallTimeForSpeedAndWorkTimeForStages() throws {
+        var now = ContinuousClock.now
+        let batch = MigrationProfiler(now: { now })
+        batch.enter(nil)
+        let worker = MigrationPerformance(
+            retryNumber: 0, status: .finished,
+            secondsByStage: ["cloud": 4, "write": 2], verifiedBytes: 40_000_000, writtenBytes: 40_000_000
+        )
+        batch.include(worker)
+        batch.include(worker)
+        now += .seconds(8)
+        let report = batch.snapshot(.finished)
+        let attempt = MigrationHistoryRecord.begin(target: directory, requestedCount: 2)
+        let result = MigrationRunResult(
+            successes: ["one", "two"].map {
+                .init(assetID: $0, destinationURL: directory.appendingPathComponent($0), bytes: 40_000_000)
+            },
+            failures: []
+        )
+        let store = MigrationHistoryStore(directory: directory)
+        try store.append(attempt.recording(result, performance: report))
+        let saved = try XCTUnwrap(store.load().first)
+        let metrics = try XCTUnwrap(saved.performance)
+        XCTAssertEqual(metrics.elapsedSeconds, 8)
+        XCTAssertEqual(metrics.workSeconds, 12)
+        XCTAssertEqual(metrics.effectiveMBps, 10)
+        XCTAssertEqual(metrics.writeMBps, 20)
+        XCTAssertTrue(saved.errorReport.contains(L10n.tr("%.2f MB/s", 10.0)))
+        XCTAssertTrue(metrics.stages.first?.value.contains((8.0 / 12).formatted(.percent.precision(.fractionLength(0...1)))) == true)
+        XCTAssertEqual(worker.elapsedSeconds, 6)
+    }
+
     func testStageAccountingIncludesCloudFailuresOnceAndSharesVerifiedThroughput() async throws {
         var now = ContinuousClock.now
         let profiler = MigrationProfiler(retryNumber: 2, now: { now })

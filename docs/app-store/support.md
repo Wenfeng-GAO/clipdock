@@ -44,7 +44,11 @@ Tap **View Failures** on the results screen. For a Photos or iCloud read error, 
 
 Tap **Retry N failed** to retry only failed items. Size mismatches have a separate **Re-copy** action. Tap **Don't Delete Yet** to keep the originals and return to the picker with only unfinished items selected.
 
-If the folder fails a write check or three writes fail in a row, ClipDock stops the batch and disables deletion. Reconnect the drive, tap **Review unfinished videos**, then **Choose External Folder**. After reopening the app, wait for the scan to finish and use **ⓘ → View Migration History → the affected attempt → Select N unfinished videos**. This replaces your selection with accessible videos that failed or were queued when that attempt stopped. Review the count and destination, then tap **Copy to Drive**.
+If the drive runs out of space, the folder fails a write check or three writes fail in a row, ClipDock stops the batch and disables deletion on the results screen. Tap **Review unfinished videos**, then **Choose External Folder** and choose a writable folder with enough space. After reopening the app, wait for the scan to finish and use **ⓘ → View Migration History → the affected attempt → Select N unfinished videos**. Review the selection and destination before tapping **Copy to Drive**.
+
+To remove originals from an interrupted batch, open that attempt in history and tap **Recheck N copies** when available. Connect the original drive and select the original folder. ClipDock compares each locally available original with a distinct copy, byte for byte. Review the list and confirm deletion only after the entire set matches. Deletions sync to other devices using iCloud Photos.
+
+ClipDock can prepare up to two videos ahead while writing one file at a time. Large files or limited free space reduce concurrency. Stage percentages use cumulative work time because operations can overlap. Effective speed uses actual elapsed time.
 
 Open **Performance report** on the results screen or **ⓘ → View Migration History** on the home screen. Each attempt has its own timings and shareable report. The phone keeps the last 20 attempts with errors and 20 without. Effective speed uses only verified bytes and includes time spent on failures. The iCloud stage covers the entire Photos request when download progress was reported.
 
@@ -52,7 +56,11 @@ Open **Performance report** on the results screen or **ⓘ → View Migration Hi
 
 点 **重试失败的 N 个** 只会重试失败项。大小不一致的项目可单独点 **重拷**。点 **先不删** 会保留原片，回到挑选页时只勾选尚未通过校验的视频。
 
-如果目标目录可写性检查失败，或连续 3 次写入失败，ClipDock 会停止本批拷贝并禁用原片删除。重新连接外接盘后，点 **返回并选中未完成的视频**，再点 **选择外接目录**。如果已重启应用，等相册扫描完成后，在首页点 **ⓘ → 查看迁移历史 → 对应批次 → 选中未完成的 N 个视频**。这会用该次失败和中断时尚未开始、且仍能从相册访问的视频替换当前选择。核对数量和目标目录后，点 **拷到 U 盘**。
+如果目标存储空间不足、目录可写性检查失败，或连续 3 次写入失败，ClipDock 会停止本批拷贝并禁用结果页的原片删除。点 **返回并选中未完成的视频**，再点 **选择外接目录**，选择空间足够的可写目录。如果已重启应用，等相册扫描完成后，在首页点 **ⓘ → 查看迁移历史 → 对应批次 → 选中未完成的 N 个视频**。核对数量和目标目录后，点 **拷到 U 盘**。
+
+要删除中断批次中已拷贝的原片，打开对应的迁移历史。若有 **重新核对 N 个副本** 按钮，点它并选择当时的外接盘目录。ClipDock 会将手机本地原片与各自的副本逐字节比较。全部一致后，核对名单再确认删除。删除会同步到启用 iCloud 照片的其他设备。
+
+ClipDock 一次写入一个文件，最多提前准备两个视频。遇到大文件或手机剩余空间较少时，会减少并发。取片、写入和校验可以重叠进行，各阶段占比按累计工作时间计算，有效速度按实际经过的时间计算。
 
 在拷贝结果页点 **性能报告**，或在首页点 **ⓘ → 查看迁移历史**。每次重试单独计时，可分享报告。本机分别保留最近 20 次有错误和 20 次无错误的迁移记录。有效迁移速度按校验通过的字节数除以总耗时计算，总耗时包含失败文件耗时。相册报告下载进度时，整次请求的耗时计入 iCloud。
 

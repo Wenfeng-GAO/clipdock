@@ -27,7 +27,7 @@ struct PhotoDeletionService: PhotoDeleting {
         }
 
         let fetchResult = PHAsset.fetchAssets(withLocalIdentifiers: uniqueIDs, options: nil)
-        guard fetchResult.count > 0 else {
+        guard fetchResult.count == uniqueIDs.count else {
             throw PhotoDeletionError.nothingToDelete
         }
 

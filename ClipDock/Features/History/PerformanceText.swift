@@ -54,12 +54,12 @@ extension MigrationPerformance {
     }
 
     var stages: [Row] {
-        let elapsed = elapsedSeconds
-        guard elapsed > 0 else { return [] }
+        let total = workSeconds
+        guard total > 0 else { return [] }
         return Stage.allCases.sorted { seconds($0) > seconds($1) }.compactMap { stage in
             let time = seconds(stage)
             guard time > 0 else { return nil }
-            let percent = (time / elapsed).formatted(.percent.precision(.fractionLength(0...1)))
+            let percent = (time / total).formatted(.percent.precision(.fractionLength(0...1)))
             return Row(label: stage.label, value: "\(Self.secondsText(time)) · \(percent)")
         }
     }

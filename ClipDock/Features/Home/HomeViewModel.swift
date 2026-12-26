@@ -873,7 +873,6 @@ final class HomeViewModel: ObservableObject {
     func stopMigration() {
         guard isMigrating else { return }
         migrationTask?.cancel()
-        migrationTask = nil
         isMigrating = false
         for index in copyItems.indices {
             if case .copying = copyItems[index].status {
@@ -956,11 +955,15 @@ final class HomeViewModel: ObservableObject {
         )
     }
 
-    private func runMigration(assetIDs: [String]) {
+    private func runMigration(assetIDs requested: [String]) {
         guard let folderURL = selectedFolderURL else { return }
-        guard !assetIDs.isEmpty else { return }
+        guard !requested.isEmpty else { return }
 
-        migrationTask?.cancel()
+        // Keep the selected order within each group and use the existing scan hints.
+        let assetIDs = requested.filter { !cloudOnlyAssetIDs.contains($0) }
+            + requested.filter(cloudOnlyAssetIDs.contains)
+        let previous = migrationTask
+        previous?.cancel()
         migrationGeneration += 1
         let generation = migrationGeneration
         let attemptNumber = retryNumber
@@ -975,7 +978,9 @@ final class HomeViewModel: ObservableObject {
         )
 
         migrationTask = Task { @MainActor [weak self] in
-            guard let self else { return }
+            // A stopped writer can still be cleaning up its last staging file.
+            await previous?.value
+            guard let self, !Task.isCancelled else { return }
             await self.videoMigrationService.migrateVideoAssetIDs(
                 assetIDs, to: folderURL, retryNumber: attemptNumber
             ) { [weak self] progress in
@@ -1063,6 +1068,12 @@ final class HomeViewModel: ObservableObject {
                 if let name = failure.displayName { item.displayName = name }
             }
         }
+        let pending = Set(result.pendingAssetIDs)
+        for index in copyItems.indices where pending.contains(copyItems[index].assetID) {
+            if !copyItems[index].status.isFinished {
+                copyItems[index].status = .pending
+            }
+        }
 
         isMigrating = false
         migrationTask = nil
@@ -1076,7 +1087,7 @@ final class HomeViewModel: ObservableObject {
             isCheckingFolder = false
             isFolderWritable = false
             driveCapacity = VolumeCapacitySnapshot()
-            alertMessage = issue + "\n" + L10n.tr("Reconnect the drive and choose the folder again.")
+            alertMessage = issue
         } else if result.failureCount > 0, let batch = lastMigrationResult {
             alertMessage = L10n.tr(
                 "Migration completed with failures: %d success, %d failed.",

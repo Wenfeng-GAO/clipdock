@@ -112,7 +112,7 @@ struct CopyVerificationSessionView: View {
                 }
             }
         } else if let result = viewModel.lastMigrationResult, result.destinationIssue != nil {
-            Text(L10n.tr("Reconnect the drive and choose the folder again."))
+            Text(L10n.tr("Check the drive and its free space, then choose a folder again."))
                 .font(.subheadline)
                 .foregroundStyle(bannerColor)
             if !result.pendingAssetIDs.isEmpty {
