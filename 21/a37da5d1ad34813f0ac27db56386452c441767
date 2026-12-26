@@ -1,0 +1,81 @@
+ClipDockTests/MigrationHistoryStoreTests.swift
+  s_b3f60349954b52::t_3691a693b20f0a 83-84,113-114,141
+ClipDock/Features/Home/HomeView.swift
+  s_b3f60349954b52::t_e3ef9337747f6b 8,71-75,141-145,417,472-477,607-610
+  s_b3f60349954b52::t_c379eaec26a92a 381
+ClipDock/Features/History/HistoryView.swift
+  s_b3f60349954b52::t_35edfc1e741e70 4,19,59,63-75
+ClipDock/Models/Migration/MigrationHistoryRecord.swift
+  s_b3f60349954b52::t_7e838a8d643e0a 31-38,64-67,90-91
+ClipDock/Features/Home/HomeViewModel.swift
+  s_b3f60349954b52::t_c379eaec26a92a 173-175,250,516-519,923-925
+  s_b3f60349954b52::t_e3ef9337747f6b 50,132-133,228,251-252,335,339-379,502-515,520-526,1070-1071,1074-1080,1144,1157,1170
+  s_b3f60349954b52::t_fab426028cef37 527
+docs/app-store/support.md
+  s_b3f60349954b52::t_3691a693b20f0a 47-48,55
+  s_b3f60349954b52::t_7f5f4a60e7a1f4 56
+ClipDock/Services/ExternalStorage/ExternalStorageService.swift
+  s_b3f60349954b52::t_c379eaec26a92a 20,26-27
+  s_b3f60349954b52::t_7e838a8d643e0a 81,89-93
+  s_b3f60349954b52::t_f6ffb223094888 94-95
+ClipDock/Models/Migration/MigrationRunResult.swift
+  s_b3f60349954b52::t_7e838a8d643e0a 35-37
+ClipDockTests/TestDoubles.swift
+  s_b3f60349954b52::t_c379eaec26a92a 16,124
+ClipDock/Resources/zh-Hans.lproj/Localizable.strings
+  s_b3f60349954b52::t_8cbfe20105d30a 169-177
+ClipDockTests/PickerFilterChipTests.swift
+  s_b3f60349954b52::t_35edfc1e741e70 272,280,289
+ClipDockTests/CopyVerificationViewModelTests.swift
+  s_b3f60349954b52::t_8bf30d68b58a61 183-232
+ClipDock/Resources/en.lproj/Localizable.strings
+  s_b3f60349954b52::t_4ed7660ad639a6 169-177
+ClipDock/Services/Migration/VideoMigrationService.swift
+  s_b3f60349954b52::t_7e838a8d643e0a 104,114,203-205,219,318-323
+  s_b3f60349954b52::t_b73a166b838592 138,146,190,194,200-202,380,469-493
+  s_b3f60349954b52::t_79f7237f173a01 494-495
+project.yml
+  s_b3f60349954b52::t_7e838a8d643e0a 9
+ClipDock/Features/Home/CopyVerificationSessionView.swift
+  s_b3f60349954b52::t_35edfc1e741e70 114-122,149,164-173,267
+ClipDock/Services/Storage/VolumeCapacityReader.swift
+  s_b3f60349954b52::t_c379eaec26a92a 11
+ClipDockTests/HomeDashboardMetricsTests.swift
+  s_b3f60349954b52::t_35edfc1e741e70 242,276
+ClipDockTests/VideoMigrationServiceTests.swift
+  s_b3f60349954b52::t_8bf30d68b58a61 68-103
+ClipDockTests/HomeViewModelGuardrailTests.swift
+  s_b3f60349954b52::t_8bf30d68b58a61 6-26,146-151
+  s_b3f60349954b52::t_bce48e50a794f0 152
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "21a37da5d1ad34813f0ac27db56386452c441767",
+  "prompts": {},
+  "sessions": {
+    "s_b3f60349954b52": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ab58-db8b-7030-b0a3-d9a6b5e6e35c",
+        "model": "codex/gpt-6.3-astra"
+      },
+      "human_author": "恒拙 <hengzhuo.gwf@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_3331938756c000": 21,
+    "t_35edfc1e741e70": 21,
+    "t_3691a693b20f0a": 21,
+    "t_4673dc2a300e4b": 21,
+    "t_4ed7660ad639a6": 21,
+    "t_7e838a8d643e0a": 21,
+    "t_8bf30d68b58a61": 21,
+    "t_8cbfe20105d30a": 21,
+    "t_9f8b8683e64b28": 21,
+    "t_b73a166b838592": 21,
+    "t_c379eaec26a92a": 21,
+    "t_c68e2f5a6938ab": 21,
+    "t_e3ef9337747f6b": 21
+  }
+}
