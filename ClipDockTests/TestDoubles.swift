@@ -13,7 +13,7 @@ final class MockPhotoPermissionService: PhotoPermissionServicing {
     }
 }
 
-final class MockExternalStorageService: ExternalStorageServicing {
+final class MockExternalStorageService: ExternalStorageServicing, @unchecked Sendable {
     var resolvedURL: URL?
     var validateWritableResult: Bool = true
     var saveBookmarkError: Error?
@@ -121,13 +121,10 @@ final class MockPhotoDeletionService: PhotoDeleting {
     }
 }
 
-final class MockVolumeCapacityReader: VolumeCapacityReading {
+final class MockVolumeCapacityReader: VolumeCapacityReading, @unchecked Sendable {
     var snapshotByPath: [String: VolumeCapacitySnapshot] = [:]
     var fallback = VolumeCapacitySnapshot()
-    private(set) var requestedPaths: [String] = []
-
     func snapshot(at url: URL) -> VolumeCapacitySnapshot {
-        requestedPaths.append(url.path)
         return snapshotByPath[url.path] ?? fallback
     }
 }

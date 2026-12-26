@@ -111,6 +111,15 @@ struct CopyVerificationSessionView: View {
                         .monospacedDigit()
                 }
             }
+        } else if let result = viewModel.lastMigrationResult, result.destinationIssue != nil {
+            Text(L10n.tr("Reconnect the drive and choose the folder again."))
+                .font(.subheadline)
+                .foregroundStyle(bannerColor)
+            if !result.pendingAssetIDs.isEmpty {
+                Text(verbatim: L10n.tr("%d videos not started", result.pendingAssetIDs.count))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
         } else if let result = viewModel.lastMigrationResult, result.failureCount > 0 {
             HStack {
                 Button(L10n.tr("View Failures")) { isShowingFailures = true }
@@ -137,7 +146,7 @@ struct CopyVerificationSessionView: View {
 
     @ViewBuilder
     private func footnote(_ eligibility: CopyDeletionEligibility) -> some View {
-        if !viewModel.isMigrating && eligibility.isVerificationComplete {
+        if !viewModel.isMigrating && eligibility.isVerificationComplete && viewModel.lastMigrationResult?.destinationIssue == nil {
             if eligibility.mismatchCount > 0 {
                 Text(verbatim: viewModel.mismatchRetentionNote)
                     .font(.footnote)
@@ -152,6 +161,16 @@ struct CopyVerificationSessionView: View {
 
     @ViewBuilder
     private func actions(_ eligibility: CopyDeletionEligibility) -> some View {
+        if !viewModel.isMigrating, viewModel.lastMigrationResult?.destinationIssue != nil {
+            secondaryButton(title: L10n.tr("Review unfinished videos")) {
+                viewModel.postponeOriginalDeletion()
+            }
+        } else {
+            regularActions(eligibility)
+        }
+    }
+
+    private func regularActions(_ eligibility: CopyDeletionEligibility) -> some View {
         VStack(spacing: 10) {
             Button {
                 viewModel.promptDeleteMigratedOriginals()
@@ -245,7 +264,7 @@ struct CopyVerificationSessionView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         case .mismatch:
-            if !viewModel.isMigrating {
+            if !viewModel.isMigrating, viewModel.lastMigrationResult?.destinationIssue == nil {
                 Button(L10n.tr("Re-copy")) {
                     viewModel.recopyMismatchedFiles(assetIDs: [item.assetID])
                 }

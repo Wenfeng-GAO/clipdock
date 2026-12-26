@@ -269,7 +269,7 @@ final class PickerFilterSelectionTests: XCTestCase {
         XCTAssertEqual(migration.migrateCalls.map(\.0), [["dec", "cloud"]])
     }
 
-    func testDriveFreeTextHiddenWhenCapacityUnknown() {
+    func testDriveFreeTextHiddenWhenCapacityUnknown() async {
         let folder = URL(fileURLWithPath: "/Volumes/SanDisk")
         let reader = MockVolumeCapacityReader()
         reader.snapshotByPath[folder.path] = VolumeCapacitySnapshot(name: "SanDisk", totalBytes: 500, availableBytes: nil)
@@ -277,6 +277,7 @@ final class PickerFilterSelectionTests: XCTestCase {
         XCTAssertNil(vm.pickerDriveFreeText)
 
         vm.setSelectedFolder(folder)
+        await TestWait.until { @MainActor in !vm.isCheckingFolder }
         XCTAssertNil(vm.pickerDriveFreeText)
 
         reader.snapshotByPath[folder.path] = VolumeCapacitySnapshot(
@@ -285,6 +286,7 @@ final class PickerFilterSelectionTests: XCTestCase {
             availableBytes: 212_000_000_000
         )
         vm.rescanFolderAccess()
+        await TestWait.until { @MainActor in !vm.isCheckingFolder }
         XCTAssertEqual(vm.pickerDriveFreeText, PickerTrayText.driveFreeText(freeBytes: 212_000_000_000))
     }
 

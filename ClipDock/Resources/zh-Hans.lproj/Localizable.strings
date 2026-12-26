@@ -166,6 +166,15 @@
 "Retry %d failed" = "重试失败的 %d 个";
 "Copy results" = "拷贝结果";
 "Copy stopped" = "已停止拷贝";
+"Checking folder…" = "正在检查目录…";
+"Select %d unfinished videos" = "选中未完成的 %d 个视频";
+"Review unfinished videos" = "返回并选中未完成的视频";
+"Wait for the Photos scan and check library access." = "请确认相册权限，并等视频扫描完成后再试。";
+"%d selected, %d no longer accessible in Photos." = "已选中 %d 个，另有 %d 个视频当前无法从相册访问。";
+"Reconnect the drive and choose the folder again." = "请重新连接外接盘，并重新选择目标目录。";
+"Destination check failed. %@" = "目标目录无法写入，拷贝已暂停。%@";
+"Three consecutive writes failed. Check the drive and folder." = "连续 3 次写入失败，拷贝已暂停。请检查外接盘和目标目录。";
+"%d videos not started" = "还有 %d 个视频尚未开始拷贝";
 "%d failed" = "%d 个失败";
 
 "Nothing to delete." = "没有可删除的内容。";

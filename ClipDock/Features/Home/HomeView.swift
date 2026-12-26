@@ -5,6 +5,7 @@ struct HomeView: View {
     @State private var isShowingFolderPicker = false
     @State private var isShowingFailures = false
     @State private var isShowingAbout = false
+    @State private var retryFromHistory: MigrationHistoryRecord?
     @State private var isShowingPicker = false
     @State private var isShowingMonths = false
     @State private var isShowingDriveDetails = false
@@ -67,7 +68,11 @@ struct HomeView: View {
                 isShowingFailures = false
             }
         }
-        .sheet(isPresented: $isShowingAbout) {
+        .sheet(isPresented: $isShowingAbout, onDismiss: {
+            guard let record = retryFromHistory else { return }
+            retryFromHistory = nil
+            if viewModel.selectUnfinished(record) { openPickerIfAllowed() }
+        }) {
             aboutSheet
         }
         .sheet(isPresented: $isShowingDriveDetails) {
@@ -133,8 +138,11 @@ struct HomeView: View {
             }
         }
         .onAppear {
-            viewModel.loadInitialDataIfNeeded()
-            viewModel.refreshCapacitySnapshots()
+            if viewModel.hasLoadedInitialData {
+                viewModel.refreshCapacitySnapshots()
+            } else {
+                viewModel.loadInitialDataIfNeeded()
+            }
             // Navigation may ignore a destination that starts presented. Flip once so the picker is on screen.
             guard showsPickerOnFirstAppear, !didRevealInitialPicker else { return }
             didRevealInitialPicker = true
@@ -370,7 +378,7 @@ struct HomeView: View {
     }
 
     private var driveStatusColor: Color {
-        if viewModel.selectedFolderURL != nil && !viewModel.isFolderWritable {
+        if !viewModel.isCheckingFolder && viewModel.selectedFolderURL != nil && !viewModel.isFolderWritable {
             return HomePalette.warning
         }
         return HomePalette.muted
@@ -406,7 +414,7 @@ struct HomeView: View {
                         Text(L10n.tr("Recheck Folder Access"))
                     }
                     .buttonStyle(HomeFillButtonStyle(fill: HomePalette.secondaryButton, foreground: HomePalette.text))
-                    .disabled(viewModel.selectedFolderURL == nil)
+                    .disabled(viewModel.selectedFolderURL == nil || viewModel.isCheckingFolder)
 
                     Button {
                         showFolderPickerAfterDetails = true
@@ -461,6 +469,12 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 14) {
                 pickerHeader
                 pickerChips
+                if !viewModel.isFolderWritable {
+                    Button(viewModel.isCheckingFolder ? L10n.tr("Checking folder…") : L10n.tr("Choose External Folder")) {
+                        isShowingFolderPicker = true
+                    }
+                    .disabled(viewModel.isCheckingFolder)
+                }
 
                 ScrollView {
                     if viewModel.isScanningVideos && viewModel.videos.isEmpty {
@@ -590,7 +604,10 @@ struct HomeView: View {
 
                     LabeledContent(L10n.tr("App Version"), value: appVersionText)
                     NavigationLink(L10n.tr("View Migration History")) {
-                        HistoryView()
+                        HistoryView { record in
+                            retryFromHistory = record
+                            isShowingAbout = false
+                        }
                     }
                 }
                 Section {

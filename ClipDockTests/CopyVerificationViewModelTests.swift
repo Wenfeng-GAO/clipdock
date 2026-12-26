@@ -180,6 +180,56 @@ final class CopyVerificationViewModelTests: XCTestCase {
         XCTAssertFalse(vm.isDeleteEnabled)
     }
 
+    func testLostDriveKeepsTheQueueForRelaunchAndExcludesVerifiedFromRetry() async throws {
+        let migration = MockVideoMigrationService()
+        let deletion = MockPhotoDeletionService()
+        let vm = makeViewModel(migration: migration, deletion: deletion)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        vm.permissionState = .authorized
+        vm.isFolderWritable = true
+        vm.selectedFolderURL = folder
+        vm.videos = ["ok", "failed", "pending", "gone"].map {
+            VideoAssetSummary(id: $0, creationDate: .now, duration: 1, pixelWidth: 1, pixelHeight: 1)
+        }
+        vm.selectAllScannedVideos()
+        let result = MigrationRunResult(
+            successes: [.init(assetID: "ok", destinationURL: folder.appendingPathComponent("ok.mov"), bytes: 10)],
+            failures: [.init(assetID: "failed", message: "missing")],
+            pendingAssetIDs: ["pending", "gone"], destinationIssue: "drive unavailable"
+        )
+        migration.resultToReturn = result
+        vm.startMigration()
+        await TestWait.until { @MainActor in !vm.isMigrating }
+        XCTAssertFalse(vm.isFolderWritable)
+        XCTAssertTrue(vm.alertMessage?.contains("drive unavailable") == true)
+        XCTAssertEqual(vm.copyItems.map(\.status), [.verified, .failed("missing"), .pending, .pending])
+        XCTAssertFalse(vm.isDeleteEnabled)
+        vm.deleteMigratedOriginals()
+        XCTAssertTrue(deletion.deleteCalls.isEmpty)
+        vm.postponeOriginalDeletion()
+        XCTAssertEqual(vm.selectedVideoIDs, ["failed", "pending", "gone"])
+
+        let attempt = MigrationHistoryRecord.begin(target: folder, requestedCount: 4)
+        let report = attempt.recording(result, performance: MigrationProfiler().snapshot(.stopped))
+        try MigrationHistoryStore(directory: folder).append(report)
+        let saved = try XCTUnwrap(MigrationHistoryStore(directory: folder).load().first)
+        XCTAssertEqual(saved.pendingAssetIDs, ["pending", "gone"])
+        XCTAssertEqual(saved.failures, 1)
+        XCTAssertEqual(saved.unfinishedAssetIDs, ["failed", "pending", "gone"])
+        XCTAssertTrue(saved.errorReport.contains(L10n.tr("%d videos not started", 2)))
+        let fresh = makeViewModel(migration: migration)
+        fresh.permissionState = .limited
+        fresh.videos = Array(vm.videos.dropLast())
+        fresh.selectedVideoIDs = ["ok"]
+        XCTAssertTrue(fresh.selectUnfinished(saved))
+        XCTAssertEqual(fresh.selectedVideoIDs, ["failed", "pending"])
+        XCTAssertFalse(fresh.isDeleteEnabled)
+        XCTAssertEqual(fresh.alertMessage, L10n.tr("%d selected, %d no longer accessible in Photos.", 2, 1))
+        XCTAssertEqual(migration.migrateCalls.count, 1)
+    }
+
     func testCopyingSubtitleUsesInjectedClockAndResetsOnRecopy() {
         let clock = MutableClock(Date(timeIntervalSince1970: 1_700_000_000))
         let now: @Sendable () -> Date = { clock.date }

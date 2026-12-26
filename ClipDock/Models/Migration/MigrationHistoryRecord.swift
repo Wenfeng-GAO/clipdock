@@ -28,6 +28,14 @@ struct MigrationHistoryRecord: Codable, Identifiable, Hashable {
     var appVersion: String?
     var systemVersion: String?
     var performance: MigrationPerformance?
+    var pendingAssetIDs: [String]?
+    var destinationIssue: String?
+
+    var unfinishedAssetIDs: Set<String> {
+        let failed = items.filter { $0.status == .failure }.map(\.assetID)
+        let verified = items.filter { $0.status == .success }.map(\.assetID)
+        return Set(failed).union(pendingAssetIDs ?? []).subtracting(verified)
+    }
 
     var total: Int { successes + failures }
 
@@ -53,6 +61,10 @@ extension MigrationHistoryRecord {
             lines.append(contentsOf: performance.metrics.map { "\($0.label): \($0.value)" })
             lines.append(contentsOf: performance.stages.map { "\($0.label): \($0.value)" })
         }
+        if let destinationIssue { lines.append(destinationIssue) }
+        if let pendingAssetIDs {
+            lines.append(L10n.tr("%d videos not started", pendingAssetIDs.count))
+        }
         for item in items where item.status == .failure {
             let name = item.displayName == item.assetID ? nil : item.displayName
             lines.append([name, item.stage, item.errorMessage].compactMap { $0 }.joined(separator: " · "))
@@ -75,6 +87,8 @@ extension MigrationHistoryRecord {
     func recording(_ result: MigrationRunResult, performance: MigrationPerformance) -> Self {
         var record = self
         record.performance = performance
+        record.pendingAssetIDs = result.pendingAssetIDs.isEmpty ? nil : result.pendingAssetIDs
+        record.destinationIssue = result.destinationIssue
         record.finishedAt = Date()
         record.successes = result.successCount
         record.items = result.failures.map { error in

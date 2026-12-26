@@ -166,6 +166,15 @@
 "Retry %d failed" = "Retry %d failed";
 "Copy results" = "Copy results";
 "Copy stopped" = "Copy stopped";
+"Checking folder…" = "Checking folder…";
+"Select %d unfinished videos" = "Select %d unfinished videos";
+"Review unfinished videos" = "Review unfinished videos";
+"Wait for the Photos scan and check library access." = "Wait for the Photos scan and check library access.";
+"%d selected, %d no longer accessible in Photos." = "%d selected, %d no longer accessible in Photos.";
+"Reconnect the drive and choose the folder again." = "Reconnect the drive and choose the folder again.";
+"Destination check failed. %@" = "Destination check failed. %@";
+"Three consecutive writes failed. Check the drive and folder." = "Three consecutive writes failed. Check the drive and folder.";
+"%d videos not started" = "%d videos not started";
 "%d failed" = "%d failed";
 
 "Nothing to delete." = "Nothing to delete.";

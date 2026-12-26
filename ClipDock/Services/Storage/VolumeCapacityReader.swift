@@ -8,7 +8,7 @@ struct VolumeCapacitySnapshot: Equatable {
 
 /// Reads `volumeTotalCapacity` and `volumeAvailableCapacityForImportantUsage`
 /// for the volume that contains a URL.
-protocol VolumeCapacityReading {
+protocol VolumeCapacityReading: Sendable {
     func snapshot(at url: URL) -> VolumeCapacitySnapshot
 }
 

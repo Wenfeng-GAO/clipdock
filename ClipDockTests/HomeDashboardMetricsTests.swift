@@ -239,6 +239,7 @@ final class HomeDashboardMetricsTests: XCTestCase {
         await MainActor.run {
             vm.setSelectedFolder(folder)
         }
+        await TestWait.until { @MainActor in !vm.isCheckingFolder }
 
         let title = await MainActor.run { vm.driveTitleText }
         let status = await MainActor.run { vm.driveStatusText }
@@ -272,6 +273,7 @@ final class HomeDashboardMetricsTests: XCTestCase {
         await MainActor.run {
             vm.setSelectedFolder(folder)
         }
+        await TestWait.until { @MainActor in !vm.isCheckingFolder }
 
         let writable = await MainActor.run { vm.isFolderWritable }
         let free = await MainActor.run { vm.driveCapacity.availableBytes }

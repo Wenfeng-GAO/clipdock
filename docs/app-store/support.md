@@ -44,11 +44,15 @@ Tap **View Failures** on the results screen. For a Photos or iCloud read error, 
 
 Tap **Retry N failed** to retry only failed items. Size mismatches have a separate **Re-copy** action. Tap **Don't Delete Yet** to keep the originals and return to the picker with only unfinished items selected.
 
+If the folder fails a write check or three writes fail in a row, ClipDock stops the batch and disables deletion. Reconnect the drive, tap **Review unfinished videos**, then **Choose External Folder**. After reopening the app, wait for the scan to finish and use **ⓘ → View Migration History → the affected attempt → Select N unfinished videos**. This replaces your selection with accessible videos that failed or were queued when that attempt stopped. Review the count and destination, then tap **Copy to Drive**.
+
 Open **Performance report** on the results screen or **ⓘ → View Migration History** on the home screen. Each attempt has its own timings and shareable report. The phone keeps the last 20 attempts with errors and 20 without. Effective speed uses only verified bytes and includes time spent on failures. The iCloud stage covers the entire Photos request when download progress was reported.
 
 在拷贝结果页点 **查看失败列表**。如果相册或 iCloud 读取失败，先到「照片」中打开原片，检查网络和手机剩余空间。如果写入 U 盘失败，检查盘上剩余空间和目录权限。如果副本校验失败，保留原片并检查连接。点 **复制错误信息** 可以记录文件名和系统错误码。
 
 点 **重试失败的 N 个** 只会重试失败项。大小不一致的项目可单独点 **重拷**。点 **先不删** 会保留原片，回到挑选页时只勾选尚未通过校验的视频。
+
+如果目标目录可写性检查失败，或连续 3 次写入失败，ClipDock 会停止本批拷贝并禁用原片删除。重新连接外接盘后，点 **返回并选中未完成的视频**，再点 **选择外接目录**。如果已重启应用，等相册扫描完成后，在首页点 **ⓘ → 查看迁移历史 → 对应批次 → 选中未完成的 N 个视频**。这会用该次失败和中断时尚未开始、且仍能从相册访问的视频替换当前选择。核对数量和目标目录后，点 **拷到 U 盘**。
 
 在拷贝结果页点 **性能报告**，或在首页点 **ⓘ → 查看迁移历史**。每次重试单独计时，可分享报告。本机分别保留最近 20 次有错误和 20 次无错误的迁移记录。有效迁移速度按校验通过的字节数除以总耗时计算，总耗时包含失败文件耗时。相册报告下载进度时，整次请求的耗时计入 iCloud。
 

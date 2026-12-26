@@ -101,7 +101,7 @@ struct VideoMigrationService: VideoMigrating {
         func failBatch(_ error: VideoMigrationError) {
             let message = error.localizedDescription
             let failures = assetIDs.map { MigrationItemFailure(assetID: $0, message: message, stage: error.stage) }
-            finish(MigrationRunResult(successes: [], failures: failures))
+            finish(MigrationRunResult(successes: [], failures: failures, destinationIssue: message))
         }
 
         profiler.enter(.coordination)
@@ -111,9 +111,7 @@ struct VideoMigrationService: VideoMigrating {
         }
         defer { targetFolderURL.stopAccessingSecurityScopedResource() }
         do {
-            let probe = targetFolderURL.appendingPathComponent(".clipdock_write_probe_\(UUID().uuidString)")
-            try Data("probe".utf8).write(to: probe, options: .atomic)
-            try FileManager.default.removeItem(at: probe)
+            try ExternalStorageService.probeWritableFolder(targetFolderURL)
         } catch {
             failBatch(.copyFailed(Self.details(error)))
             return
@@ -137,6 +135,7 @@ struct VideoMigrationService: VideoMigrating {
         assets.enumerateObjects { asset, _, _ in assetsByID[asset.localIdentifier] = asset }
 
         var result = MigrationRunResult(successes: [], failures: [])
+        var health = DestinationHealth()
         for (index, assetID) in assetIDs.enumerated() {
             if Task.isCancelled { break }
             profiler.beginItem()
@@ -144,6 +143,7 @@ struct VideoMigrationService: VideoMigrating {
                 assetID: assetID, displayName: assetID, expectedBytes: 0,
                 actualBytes: nil, destinationURL: nil, status: .copying
             )
+            var copyError: VideoMigrationError?
             do {
                 guard let asset = assetsByID[assetID] else { throw VideoMigrationError.assetNotFound }
                 let resources = PHAssetResource.assetResources(for: asset)
@@ -187,16 +187,22 @@ struct VideoMigrationService: VideoMigrating {
                 }
             } catch {
                 if Task.isCancelled { break }
+                copyError = error as? VideoMigrationError
                 let message = error.localizedDescription
                 result.failures.append(.init(
                     assetID: assetID, message: message, displayName: file.displayName,
-                    stage: (error as? VideoMigrationError)?.stage ?? "sourceRead"
+                    stage: copyError?.stage ?? "sourceRead"
                 ))
                 file.status = .failed(message)
             }
 
             profiler.recordOutcome(file)
-            if index + 1 < assetIDs.count, !file.status.isVerified || profiler.checkpointDue {
+            profiler.enter(.coordination)
+            result.destinationIssue = health.check(after: copyError, mismatch: file.status.isMismatch, at: targetFolderURL)
+            profiler.enter(.other)
+            if result.destinationIssue != nil {
+                result.pendingAssetIDs = Array(assetIDs.dropFirst(index + 1))
+            } else if index + 1 < assetIDs.count, !file.status.isVerified || profiler.checkpointDue {
                 do {
                     try historyStore.append(attempt.recording(result, performance: profiler.snapshot(.checkpoint)))
                 } catch {
@@ -210,6 +216,7 @@ struct VideoMigrationService: VideoMigrating {
                 completed: index + 1, total: assetIDs.count, currentFilename: file.displayName,
                 isIndeterminate: false, files: [file]
             ))
+            if result.destinationIssue != nil { break }
         }
         return result
     }
@@ -308,6 +315,12 @@ struct VideoMigrationService: VideoMigrating {
         } catch let error as CocoaError where error.code == .fileReadNoPermission || error.code == .fileReadNoSuchFile {
             throw VideoMigrationError.exportFailed(Self.details(error))
         } catch {
+            // copyItem can name the source for Cocoa error 4 even when the target folder vanished.
+            if (error as NSError).domain == NSCocoaErrorDomain,
+               (error as NSError).code == CocoaError.fileNoSuchFile.rawValue,
+               !FileManager.default.fileExists(atPath: source.path) {
+                throw VideoMigrationError.exportFailed(Self.details(error))
+            }
             throw VideoMigrationError.copyFailed(Self.details(error))
         }
         profiler.enter(.verification)
@@ -364,7 +377,7 @@ struct VideoMigrationService: VideoMigrating {
         }
     }
 
-    private static func details(_ error: Error) -> String {
+    fileprivate static func details(_ error: Error) -> String {
         let nsError = error as NSError
         var message = "\(nsError.domain) (\(nsError.code)) · \(nsError.localizedDescription)"
         if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? NSError {
@@ -451,5 +464,32 @@ struct VideoMigrationService: VideoMigrating {
         }
         if let coordinationError { throw coordinationError }
         if let moveError { throw moveError }
+    }
+}
+
+/// A failed verification can be the first sign that the drive has disappeared.
+struct DestinationHealth {
+    private var consecutiveWriteErrors = 0
+
+    mutating func check(after error: VideoMigrationError?, mismatch: Bool, at folder: URL) -> String? {
+        switch error {
+        case .copyFailed:
+            consecutiveWriteErrors += 1
+        case .verificationFailed:
+            consecutiveWriteErrors = 0
+        default:
+            consecutiveWriteErrors = 0
+            guard mismatch else { return nil }
+        }
+        do {
+            try ExternalStorageService.probeWritableFolder(folder)
+        } catch {
+            return L10n.tr("Destination check failed. %@", VideoMigrationService.details(error))
+        }
+        // A small probe can still succeed when the provider rejects large copies.
+        if consecutiveWriteErrors >= 3 {
+            return L10n.tr("Three consecutive writes failed. Check the drive and folder.")
+        }
+        return nil
     }
 }

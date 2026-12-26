@@ -32,6 +32,9 @@ struct MigrationRunResult: Sendable {
     var sizeMismatches: [MigrationSizeMismatch] = []
     var historySaveError: String? = nil
     var report: MigrationHistoryRecord? = nil
+    /// Queued originals that were never attempted after losing the destination.
+    var pendingAssetIDs: [String] = []
+    var destinationIssue: String? = nil
 
     var successCount: Int { successes.count }
     var failureCount: Int { failures.count }

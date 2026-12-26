@@ -65,6 +65,42 @@ final class VideoMigrationServiceTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
     }
 
+    func testMissingDestinationIsDetectedWithAnIntactOriginal() async throws {
+        let source = try await makeVideo()
+        let original = try Data(contentsOf: source)
+        let drive = folder.appendingPathComponent("Disconnected", isDirectory: true)
+        let destination = drive.appendingPathComponent("copy.mov")
+        var health = DestinationHealth()
+        do {
+            _ = try await service.copyOriginal(at: source, to: destination, expectedBytes: Int64(original.count))
+            XCTFail("A missing folder must not accept the copy")
+        } catch let error as VideoMigrationError {
+            XCTAssertEqual(error.stage, "driveWrite")
+            XCTAssertNotNil(health.check(after: error, mismatch: false, at: drive))
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: drive.path))
+        XCTAssertEqual(try Data(contentsOf: source), original)
+        XCTAssertNotNil(health.check(after: .verificationFailed("unreadable"), mismatch: false, at: drive))
+        XCTAssertNotNil(health.check(after: nil, mismatch: true, at: drive))
+        try FileManager.default.createDirectory(at: drive, withIntermediateDirectories: false)
+        XCTAssertNil(health.check(after: .verificationFailed("bad video"), mismatch: false, at: drive))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: drive.path), [])
+        let retry = try await service.copyOriginal(at: source, to: destination, expectedBytes: Int64(original.count))
+        XCTAssertEqual(retry, .match(bytes: Int64(original.count)))
+    }
+
+    func testOnlyConsecutiveWriteFailuresStopAWritableDrive() throws {
+        var health = DestinationHealth()
+        let error = VideoMigrationError.copyFailed("NSCocoaErrorDomain (4)")
+        XCTAssertNil(health.check(after: error, mismatch: false, at: folder))
+        XCTAssertNil(health.check(after: error, mismatch: false, at: folder))
+        XCTAssertNil(health.check(after: nil, mismatch: false, at: folder))
+        XCTAssertNil(health.check(after: error, mismatch: false, at: folder))
+        XCTAssertNil(health.check(after: error, mismatch: false, at: folder))
+        XCTAssertNotNil(health.check(after: error, mismatch: false, at: folder))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [])
+    }
+
     private func makeVideo() async throws -> URL {
         let source = folder.appendingPathComponent("source.mov")
         let writer = try AVAssetWriter(outputURL: source, fileType: .mov)

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct HistoryView: View {
+    let onSelectUnfinished: (MigrationHistoryRecord) -> Void
     @State private var records: [MigrationHistoryRecord]?
     @State private var loadError: String?
 
@@ -15,7 +16,7 @@ struct HistoryView: View {
                 }
                 ForEach(records) { r in
                     NavigationLink {
-                        HistoryDetailView(record: r)
+                        HistoryDetailView(record: r, onSelectUnfinished: onSelectUnfinished)
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(r.finishedAt, format: Date.FormatStyle(date: .numeric, time: .standard))
@@ -55,9 +56,23 @@ struct HistoryView: View {
 
 struct HistoryDetailView: View {
     let record: MigrationHistoryRecord
+    var onSelectUnfinished: ((MigrationHistoryRecord) -> Void)? = nil
 
     var body: some View {
         List {
+            if let issue = record.destinationIssue {
+                Section {
+                    Text(verbatim: issue)
+                    if let pending = record.pendingAssetIDs {
+                        Text(verbatim: L10n.tr("%d videos not started", pending.count))
+                    }
+                }
+            }
+            if let onSelectUnfinished, !record.unfinishedAssetIDs.isEmpty {
+                Button(L10n.tr("Select %d unfinished videos", record.unfinishedAssetIDs.count)) {
+                    onSelectUnfinished(record)
+                }
+            }
             if let performance = record.performance {
                 Section {
                     LabeledContent("Success rate of processed files", value: record.successRateText)

@@ -17,13 +17,14 @@ enum ExternalStorageError: LocalizedError {
     }
 }
 
-protocol ExternalStorageServicing {
+protocol ExternalStorageServicing: Sendable {
     func saveFolderBookmark(_ folderURL: URL) throws
     func resolveSavedFolderURL() throws -> URL?
     func validateFolderWritable(_ folderURL: URL) -> Bool
 }
 
-final class ExternalStorageService: ExternalStorageServicing {
+// Immutable configuration. UserDefaults is thread-safe, and the view model serializes bookmark updates.
+final class ExternalStorageService: ExternalStorageServicing, @unchecked Sendable {
     private let bookmarkKey = "clipdock.external.folder.bookmark"
     private let userDefaults: UserDefaults
 
@@ -77,16 +78,19 @@ final class ExternalStorageService: ExternalStorageServicing {
     func validateFolderWritable(_ folderURL: URL) -> Bool {
         do {
             return try withSecurityScopedAccess(to: folderURL) {
-                let fileManager = FileManager.default
-                let probeURL = folderURL.appendingPathComponent(".clipdock_write_probe_\(UUID().uuidString)")
-                let data = Data("probe".utf8)
-                try data.write(to: probeURL, options: .atomic)
-                try fileManager.removeItem(at: probeURL)
+                try Self.probeWritableFolder(folderURL)
                 return true
             }
         } catch {
             return false
         }
+    }
+
+    /// Caller holds the selected folder's security scope. Never recreate a missing mount.
+    static func probeWritableFolder(_ folderURL: URL) throws {
+        let probe = folderURL.appendingPathComponent(".clipdock_write_probe_\(UUID().uuidString)")
+        try Data("probe".utf8).write(to: probe, options: .atomic)
+        try FileManager.default.removeItem(at: probe)
     }
 
     private func withSecurityScopedAccess<T>(to folderURL: URL, _ action: () throws -> T) throws -> T {
