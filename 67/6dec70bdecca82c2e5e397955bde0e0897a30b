@@ -1,0 +1,129 @@
+ClipDock/Services/Migration/MigrationPerformance.swift
+  s_b3f60349954b52::t_14272adec4e464 26-29,46-47,50-51,60,76,78-80,136-149,155
+project.yml
+  s_b3f60349954b52::t_e51c3d4224316a 9
+ClipDock/Services/Migration/VideoMigrationService.swift
+  s_b3f60349954b52::t_8b2de51af0d7f2 179,291,297-319,353
+  s_b3f60349954b52::t_be7a990e641b6a 240
+  s_b3f60349954b52::t_401b97764e9670 98-106
+  s_b3f60349954b52::t_4bedffb32559a3 285
+  s_b3f60349954b52::t_734ffd8e01d2ec 4,168-175,177-178,180-184,189-191,208,215,226,235,238-239,245,247,249,251,257-264,266-272,274-279,281,283-284,286-289,293-294,296,323,333,344
+  s_b3f60349954b52::t_5311bc9e7098b9 28,31-48,54,75-76,147
+ClipDock/Services/Migration/MigrationPipeline.swift
+  s_b3f60349954b52::t_daebeaf8d9eaed 48,123,135
+  s_b3f60349954b52::t_c6ae5820ef204b 132,137,163-167
+  s_b3f60349954b52::t_401b97764e9670 12,45-47
+  s_b3f60349954b52::t_5d824ba143bc18 1-11,13-44,50-122,124-131,133-134,136,138-162,168-209
+  s_b3f60349954b52::t_5311bc9e7098b9 49
+ClipDock/Features/Home/HomeViewModel.swift
+  s_b3f60349954b52::t_be7a990e641b6a 958,960,962-966,981-983,1071-1074
+  s_b3f60349954b52::t_5311bc9e7098b9 1090
+  s_b3f60349954b52::t_d8570f322d438b 1075-1076
+ClipDock/Services/Deletion/CopyReview.swift
+  s_b3f60349954b52::t_d16ba0d8f2abbe 51,80,85,87-108,110,112,114-115,117,119-128,130-132,134,136,144,170,175,194-195
+  s_b3f60349954b52::t_996633a0e74bc7 192-193
+  s_b3f60349954b52::t_c6ae5820ef204b 12,15,33-34,40,183-185
+  s_b3f60349954b52::t_18640f0f49efb3 16,23,30,71-74
+  s_b3f60349954b52::t_3981ffc660ed81 1-11,13-14,17-22,24-29,31-32,35-39,41-50,52-70,75-79,81-84,86,109,111,113,116,118,129,133,135,137-143,145-169,171-174,176-182,186-191,196-200
+ClipDock/Models/Migration/MigrationRunResult.swift
+  s_b3f60349954b52::t_9c29ec064c9f59 35
+ClipDock/Features/Home/HomeView.swift
+  s_b3f60349954b52::t_18640f0f49efb3 9-10,74-78,85-103,633-636
+ClipDockTests/MigrationHistoryStoreTests.swift
+  s_b3f60349954b52::t_2a8e086997f8ce 160-211
+  s_b3f60349954b52::t_2331e6734bdcc0 212-243
+ClipDock/Models/Migration/MigrationHistoryRecord.swift
+  s_b3f60349954b52::t_8b2de51af0d7f2 33,96-98
+  s_b3f60349954b52::t_9c29ec064c9f59 64-66
+ClipDock/Features/Home/CopyVerificationSessionView.swift
+  s_b3f60349954b52::t_5311bc9e7098b9 115
+ClipDock/Features/History/PerformanceText.swift
+  s_b3f60349954b52::t_be7a990e641b6a 57-58,62
+ClipDockTests/VideoMigrationServiceTests.swift
+  s_b3f60349954b52::t_16021dd7b6f2f0 123-151,180-181
+  s_b3f60349954b52::t_9c29ec064c9f59 93-110
+  s_b3f60349954b52::t_a08eabacbebd19 2,152-179,182-224,226-297
+  s_b3f60349954b52::t_22f582815947cb 225
+  s_b3f60349954b52::t_97c1c191cc45b0 298
+ClipDock/Services/Migration/VideoCopyDestination.swift
+  s_b3f60349954b52::t_401b97764e9670 53-55
+  s_b3f60349954b52::t_63c6d6d59b9e58 1-6,8-10,17,19-20,43-52,56-66,68-94,96-108,110-124,126-187,190-209
+  s_b3f60349954b52::t_5311bc9e7098b9 95,125,188-189
+  s_b3f60349954b52::t_16021dd7b6f2f0 7,11-16,18,109
+  s_b3f60349954b52::t_e51c3d4224316a 21-42,67
+ClipDock/Resources/en.lproj/Localizable.strings
+  s_b3f60349954b52::t_ba2da76cee3cf3 27-32
+  s_b3f60349954b52::t_be7a990e641b6a 20-21,185
+  s_b3f60349954b52::t_5311bc9e7098b9 181-182
+ClipDockTests/CopyVerificationViewModelTests.swift
+  s_b3f60349954b52::t_2331e6734bdcc0 183-215
+docs/app-store/support.md
+  s_b3f60349954b52::t_07032a3578fa32 47-51,59-63
+ClipDock/Features/History/CopyReviewView.swift
+  s_b3f60349954b52::t_c6ae5820ef204b 69,85-93
+  s_b3f60349954b52::t_28d37cd486b52c 1-68,70-84,94-121
+ClipDock/Features/History/HistoryView.swift
+  s_b3f60349954b52::t_be7a990e641b6a 104-106
+  s_b3f60349954b52::t_9c29ec064c9f59 69,71
+  s_b3f60349954b52::t_18640f0f49efb3 4,20-23,64-65,82-83
+  s_b3f60349954b52::t_947acad5017f1d 84
+ClipDock/Resources/zh-Hans.lproj/Localizable.strings
+  s_b3f60349954b52::t_5311bc9e7098b9 181-182
+  s_b3f60349954b52::t_be7a990e641b6a 20-21,185
+  s_b3f60349954b52::t_ba2da76cee3cf3 27-32
+ClipDock/Services/Deletion/PhotoDeletionService.swift
+  s_b3f60349954b52::t_8b2de51af0d7f2 30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "676dec70bdecca82c2e5e397955bde0e0897a30b",
+  "prompts": {},
+  "sessions": {
+    "s_b3f60349954b52": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ab58-db8b-7030-b0a3-d9a6b5e6e35c",
+        "model": "codex/gpt-6.3-astra"
+      },
+      "human_author": "恒拙 <hengzhuo.gwf@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_07032a3578fa32": 24,
+    "t_14272adec4e464": 23,
+    "t_16021dd7b6f2f0": 23,
+    "t_166d83f7ba427b": 24,
+    "t_18640f0f49efb3": 24,
+    "t_22f582815947cb": 23,
+    "t_2331e6734bdcc0": 23,
+    "t_28d37cd486b52c": 24,
+    "t_2a8e086997f8ce": 24,
+    "t_3981ffc660ed81": 24,
+    "t_401b97764e9670": 23,
+    "t_4257232c7a61fa": 24,
+    "t_44addf0c51f85c": 23,
+    "t_4bedffb32559a3": 24,
+    "t_50ef48ff07a7ca": 24,
+    "t_5311bc9e7098b9": 23,
+    "t_5d824ba143bc18": 23,
+    "t_63c6d6d59b9e58": 23,
+    "t_734ffd8e01d2ec": 23,
+    "t_8127cd84acc379": 23,
+    "t_8b2de51af0d7f2": 24,
+    "t_8f14f3f8650f30": 23,
+    "t_996633a0e74bc7": 24,
+    "t_9c29ec064c9f59": 23,
+    "t_a08eabacbebd19": 23,
+    "t_ab51e1609ff65a": 23,
+    "t_accffa45237b58": 23,
+    "t_ba2da76cee3cf3": 24,
+    "t_be7a990e641b6a": 23,
+    "t_c6ae5820ef204b": 24,
+    "t_cb0ce9bf9eddd1": 23,
+    "t_d16ba0d8f2abbe": 24,
+    "t_daebeaf8d9eaed": 23,
+    "t_e51c3d4224316a": 23,
+    "t_e8c8368af7de38": 24
+  }
+}
