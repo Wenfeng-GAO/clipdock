@@ -3,6 +3,27 @@ import XCTest
 
 @MainActor
 final class HomeViewModelGuardrailTests: XCTestCase {
+    func testExternalCapacityRunsOffMainAndLatestFolderWins() async {
+        let first = URL(fileURLWithPath: "/Volumes/First")
+        let second = URL(fileURLWithPath: "/Volumes/Second")
+        let vm = HomeViewModel(
+            externalStorageService: MockExternalStorageService(),
+            volumeCapacityReader: BackgroundCapacityReader()
+        )
+        vm.setSelectedFolder(first)
+        vm.setSelectedFolder(second)
+        XCTAssertTrue(vm.isCheckingFolder)
+        XCTAssertFalse(vm.isFolderWritable)
+        await TestWait.until { @MainActor in !vm.isCheckingFolder }
+        XCTAssertEqual(vm.selectedFolderURL, second)
+        XCTAssertEqual(vm.driveCapacity.name, "Second")
+        vm.rescanFolderAccess()
+        XCTAssertTrue(vm.isCheckingFolder)
+        await TestWait.until { @MainActor in !vm.isCheckingFolder }
+        XCTAssertTrue(vm.isFolderWritable)
+        XCTAssertEqual(vm.driveCapacity.name, "Second")
+    }
+
     func testScanVideosDeniedDoesNotCallLibrary() {
         let permission = MockPhotoPermissionService()
         permission.status = .denied
@@ -120,5 +141,12 @@ final class HomeViewModelGuardrailTests: XCTestCase {
         await TestWait.until { @MainActor in library.fetchVideosCallCount == 1 }
         await TestWait.until { @MainActor in !vm.isScanningVideos }
         XCTAssertEqual(library.fetchVideosCallCount, 1)
+    }
+}
+
+private struct BackgroundCapacityReader: VolumeCapacityReading {
+    func snapshot(at url: URL) -> VolumeCapacitySnapshot {
+        XCTAssertFalse(Thread.isMainThread)
+        return VolumeCapacitySnapshot(name: url.lastPathComponent)
     }
 }

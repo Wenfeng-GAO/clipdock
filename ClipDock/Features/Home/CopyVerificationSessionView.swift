@@ -3,6 +3,8 @@ import SwiftUI
 /// Copy progress and size-check result (mock screens 04a / 04b / 04c).
 struct CopyVerificationSessionView: View {
     @ObservedObject var viewModel: HomeViewModel
+    @State private var isShowingFailures = false
+    @State private var report: MigrationHistoryRecord?
 
     private let bannerColor = Color(red: 212.0 / 255.0, green: 160.0 / 255.0, blue: 23.0 / 255.0)
     private let mismatchColor = Color(red: 214.0 / 255.0, green: 69.0 / 255.0, blue: 69.0 / 255.0)
@@ -12,10 +14,15 @@ struct CopyVerificationSessionView: View {
         let eligibility = stats.eligibility
 
         VStack(alignment: .leading, spacing: 14) {
-            Text(viewModel.isMigrating || !eligibility.isVerificationComplete
-                 ? L10n.tr("Copying to USB drive")
-                 : L10n.tr("Copied to USB drive"))
-                .font(.headline)
+            HStack {
+                Text(sessionTitle(eligibility))
+                    .font(.headline)
+                Spacer()
+                if !viewModel.isMigrating, let attempt = viewModel.latestAttempt {
+                    Button(L10n.tr("Performance report")) { report = attempt }
+                        .font(.subheadline)
+                }
+            }
 
             Text("\(stats.numerator) / \(stats.totalCount)")
                 .font(.system(size: 44, weight: .bold, design: .rounded))
@@ -47,7 +54,7 @@ struct CopyVerificationSessionView: View {
             }
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
+                LazyVStack(alignment: .leading, spacing: 12) {
                     ForEach(viewModel.copyItems) { item in
                         fileRow(item)
                     }
@@ -67,6 +74,30 @@ struct CopyVerificationSessionView: View {
         .padding(.top, 8)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .sheet(isPresented: $isShowingFailures) {
+            MigrationFailuresView(failures: viewModel.lastMigrationResult?.failures ?? []) {
+                isShowingFailures = false
+            }
+        }
+        .sheet(item: $report) { attempt in
+            NavigationStack {
+                HistoryDetailView(record: attempt)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(L10n.tr("Done")) { report = nil }
+                        }
+                    }
+            }
+        }
+    }
+
+    private func sessionTitle(_ eligibility: CopyDeletionEligibility) -> String {
+        if viewModel.isMigrating { return L10n.tr("Copying to USB drive") }
+        if !eligibility.isVerificationComplete { return L10n.tr("Copy stopped") }
+        if eligibility.verifiedCount < viewModel.copyItems.count {
+            return L10n.tr("Copy results")
+        }
+        return L10n.tr("Copied to USB drive")
     }
 
     @ViewBuilder
@@ -80,6 +111,26 @@ struct CopyVerificationSessionView: View {
                         .monospacedDigit()
                 }
             }
+        } else if let result = viewModel.lastMigrationResult, result.destinationIssue != nil {
+            Text(L10n.tr("Check the drive and its free space, then choose a folder again."))
+                .font(.subheadline)
+                .foregroundStyle(bannerColor)
+            if !result.pendingAssetIDs.isEmpty {
+                Text(verbatim: L10n.tr("%d videos not started", result.pendingAssetIDs.count))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        } else if let result = viewModel.lastMigrationResult, result.failureCount > 0 {
+            HStack {
+                Button(L10n.tr("View Failures")) { isShowingFailures = true }
+                Spacer()
+                Button(L10n.tr("Retry %d failed", result.failureCount)) {
+                    viewModel.retryFailedFiles()
+                }
+                .buttonStyle(.bordered)
+            }
+            .font(.subheadline.weight(.semibold))
+            .disabled(viewModel.isDeleting)
         } else if eligibility.mismatchCount > 0 {
             Text(verbatim: L10n.tr("%d size mismatch(es) were not deleted", eligibility.mismatchCount))
                 .font(.subheadline.weight(.semibold))
@@ -95,7 +146,7 @@ struct CopyVerificationSessionView: View {
 
     @ViewBuilder
     private func footnote(_ eligibility: CopyDeletionEligibility) -> some View {
-        if !viewModel.isMigrating && eligibility.isVerificationComplete {
+        if !viewModel.isMigrating && eligibility.isVerificationComplete && viewModel.lastMigrationResult?.destinationIssue == nil {
             if eligibility.mismatchCount > 0 {
                 Text(verbatim: viewModel.mismatchRetentionNote)
                     .font(.footnote)
@@ -110,6 +161,16 @@ struct CopyVerificationSessionView: View {
 
     @ViewBuilder
     private func actions(_ eligibility: CopyDeletionEligibility) -> some View {
+        if !viewModel.isMigrating, viewModel.lastMigrationResult?.destinationIssue != nil {
+            secondaryButton(title: L10n.tr("Review unfinished videos")) {
+                viewModel.postponeOriginalDeletion()
+            }
+        } else {
+            regularActions(eligibility)
+        }
+    }
+
+    private func regularActions(_ eligibility: CopyDeletionEligibility) -> some View {
         VStack(spacing: 10) {
             Button {
                 viewModel.promptDeleteMigratedOriginals()
@@ -137,11 +198,13 @@ struct CopyVerificationSessionView: View {
                 secondaryButton(title: L10n.tr("Stop")) {
                     viewModel.stopMigration()
                 }
-            } else if eligibility.mismatchCount > 0 {
-                secondaryButton(title: L10n.tr("Re-copy %d mismatched", eligibility.mismatchCount)) {
-                    viewModel.recopyMismatchedFiles()
-                }
             } else {
+                if eligibility.mismatchCount > 0 {
+                    Button(L10n.tr("Re-copy %d mismatched", eligibility.mismatchCount)) {
+                        viewModel.recopyMismatchedFiles()
+                    }
+                    .disabled(viewModel.isDeleting)
+                }
                 secondaryButton(title: L10n.tr("Don't Delete Yet")) {
                     viewModel.postponeOriginalDeletion()
                 }
@@ -161,10 +224,9 @@ struct CopyVerificationSessionView: View {
     }
 
     private func fileRow(_ item: CopyItemState) -> some View {
-        HStack(alignment: .center, spacing: 10) {
-            StatusDot(status: item.status, mismatchColor: mismatchColor)
-
-            HStack(spacing: 4) {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                StatusDot(status: item.status, mismatchColor: mismatchColor)
                 Text(item.displayName)
                     .lineLimit(1)
                 if item.displayBytes > 0 {
@@ -174,12 +236,17 @@ struct CopyVerificationSessionView: View {
                         .monospacedDigit()
                         .layoutPriority(1)
                 }
+                Spacer(minLength: 0)
+                trailingLabel(for: item)
             }
             .font(.subheadline)
-
-            Spacer(minLength: 8)
-
-            trailingLabel(for: item)
+            if case .failed(let message) = item.status {
+                Text(verbatim: message)
+                    .font(.caption)
+                    .foregroundStyle(mismatchColor)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 30)
+            }
         }
     }
 
@@ -197,7 +264,7 @@ struct CopyVerificationSessionView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         case .mismatch:
-            if !viewModel.isMigrating {
+            if !viewModel.isMigrating, viewModel.lastMigrationResult?.destinationIssue == nil {
                 Button(L10n.tr("Re-copy")) {
                     viewModel.recopyMismatchedFiles(assetIDs: [item.assetID])
                 }
@@ -205,13 +272,7 @@ struct CopyVerificationSessionView: View {
                 .foregroundStyle(mismatchColor)
                 .buttonStyle(.plain)
             }
-        case .failed(let message):
-            Text(message)
-                .font(.caption)
-                .foregroundStyle(mismatchColor)
-                .lineLimit(2)
-                .multilineTextAlignment(.trailing)
-        case .pending:
+        case .failed, .pending:
             EmptyView()
         }
     }

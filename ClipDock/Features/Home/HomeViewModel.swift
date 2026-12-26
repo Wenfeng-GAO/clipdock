@@ -47,6 +47,7 @@ final class HomeViewModel: ObservableObject {
     @Published var permissionState: PhotoPermissionState = .notDetermined
     @Published var selectedFolderURL: URL?
     @Published var isFolderWritable = false
+    @Published private(set) var isCheckingFolder = false
     @Published private(set) var deviceCapacity = VolumeCapacitySnapshot()
     @Published private(set) var driveCapacity = VolumeCapacitySnapshot()
     @Published var videos: [VideoAssetSummary] = []
@@ -82,7 +83,7 @@ final class HomeViewModel: ObservableObject {
         }
     }
 
-    /// Chip on the picker. Top 20 also selects; year chips only filter the grid.
+    /// Top 20 and month selection preselect videos. Year shortcuts only filter the grid.
     @Published var pickerFilter: PickerFilterChip = .all
 
     // M4: manual selection
@@ -94,6 +95,8 @@ final class HomeViewModel: ObservableObject {
     @Published var isMigrating = false
     @Published var migrationProgress: MigrationProgress?
     @Published var lastMigrationResult: MigrationRunResult?
+    @Published private(set) var latestAttempt: MigrationHistoryRecord?
+    private var retryNumber = 0
     /// Latest finished batch, persisted so the home card survives relaunch. Nil until one copies something.
     @Published private(set) var lastMigrationSummary: LastMigrationSummary?
     /// Per-file copy + size-check state for the latest batch. Empty before the first run.
@@ -107,10 +110,6 @@ final class HomeViewModel: ObservableObject {
     @Published var isShowingDeleteConfirm = false
     /// Presented after originals move to Recently Deleted.
     @Published private(set) var deletionResultModel: DeletionResultViewModel?
-
-    // M8: history
-    // 1.0: no History UI (keep only last-run result in-memory).
-    // The home card reads `lastMigrationSummary` and does not link to a history screen.
 
     private(set) var hasLoadedInitialData = false
     private(set) var hasCompletedScan = false
@@ -130,6 +129,8 @@ final class HomeViewModel: ObservableObject {
     private var monthIndex: [MonthKey: [String]] = [:]
     private var migrationTask: Task<Void, Never>?
     private var migrationGeneration = 0
+    private var folderCheckGeneration = 0
+    private let folderQueue = DispatchQueue(label: "com.wenfeng.clipdock.folder", qos: .userInitiated)
     private let now: @Sendable () -> Date
     private var pendingTopNSelection: Int?
 
@@ -168,8 +169,10 @@ final class HomeViewModel: ObservableObject {
         hasLoadedInitialData = true
 
         permissionState = photoPermissionService.currentStatus()
-        loadSavedFolderIfExists()
         refreshCapacitySnapshots()
+        if selectedFolderURL == nil, !isCheckingFolder {
+            checkFolder(nil, notify: false)
+        }
         if permissionState == .notDetermined || permissionState.canReadLibrary {
             scanVideos()
         }
@@ -222,6 +225,7 @@ final class HomeViewModel: ObservableObject {
     }
 
     var driveStatusText: String {
+        if isCheckingFolder { return L10n.tr("Checking folder…") }
         guard selectedFolderURL != nil else {
             return L10n.tr("Not Selected")
         }
@@ -243,7 +247,9 @@ final class HomeViewModel: ObservableObject {
 
     func refreshCapacitySnapshots() {
         deviceCapacity = volumeCapacityReader.snapshot(at: deviceVolumeURL)
-        refreshDriveCapacity()
+        if !isCheckingFolder, !isMigrating, let folder = selectedFolderURL {
+            checkFolder(folder, notify: false)
+        }
     }
 
     /// Preselects the largest videos using `SelectionRulesServicing.topNAssetIDsBySize`, replacing the current selection.
@@ -291,7 +297,13 @@ final class HomeViewModel: ObservableObject {
         switch chip {
         case .top20:
             selectLargestVideos(count: HomeLibrarySummary.defaultTopN)
-        case .year2024, .year2025, .all:
+        case .months(let months):
+            guard !months.isEmpty, permissionState.canReadLibrary else { return }
+            pendingTopNSelection = nil
+            pickerFilter = chip
+            selectedVideoIDs = selectionRulesService.assetIDs(for: months, in: monthIndex)
+            recomputeSelectedSizeTotals()
+        case .year, .all:
             pickerFilter = chip
             pendingTopNSelection = nil
         }
@@ -320,29 +332,51 @@ final class HomeViewModel: ObservableObject {
     }
 
     func setSelectedFolder(_ folderURL: URL) {
-        do {
-            try externalStorageService.saveFolderBookmark(folderURL)
-            selectedFolderURL = folderURL
-            isFolderWritable = externalStorageService.validateFolderWritable(folderURL)
-            refreshDriveCapacity()
-            if !isFolderWritable {
-                alertMessage = ExternalStorageError.folderNotWritable.errorDescription
-            }
-        } catch {
-            alertMessage = error.localizedDescription
-        }
+        checkFolder(folderURL, save: true, notify: true)
     }
 
     func rescanFolderAccess() {
-        guard let selectedFolderURL else {
-            loadSavedFolderIfExists()
-            refreshCapacitySnapshots()
-            return
-        }
-        isFolderWritable = externalStorageService.validateFolderWritable(selectedFolderURL)
-        refreshDriveCapacity()
-        if !isFolderWritable {
-            alertMessage = ExternalStorageError.folderNotWritable.errorDescription
+        checkFolder(selectedFolderURL, notify: true)
+    }
+
+    /// Bookmark resolution, write probes and statfs can all block on a disconnected drive.
+    private func checkFolder(_ folder: URL?, save: Bool = false, notify: Bool) {
+        folderCheckGeneration += 1
+        let generation = folderCheckGeneration
+        isCheckingFolder = true
+        isFolderWritable = false
+        driveCapacity = VolumeCapacitySnapshot()
+        if save { selectedFolderURL = folder }
+        let storage = externalStorageService
+        let reader = volumeCapacityReader
+        folderQueue.async { [weak self] in
+            do {
+                let url = try folder ?? storage.resolveSavedFolderURL()
+                if save, let url { try storage.saveFolderBookmark(url) }
+                let writable = url.map(storage.validateFolderWritable) ?? false
+                let snapshot = url.map { target in
+                    let started = target.startAccessingSecurityScopedResource()
+                    defer { if started { target.stopAccessingSecurityScopedResource() } }
+                    return reader.snapshot(at: target)
+                } ?? VolumeCapacitySnapshot()
+                Task { @MainActor [weak self] in
+                    guard let self, self.folderCheckGeneration == generation else { return }
+                    self.selectedFolderURL = url
+                    self.driveCapacity = snapshot
+                    self.isFolderWritable = writable
+                    self.isCheckingFolder = false
+                    if notify, !writable {
+                        self.alertMessage = ExternalStorageError.folderNotWritable.errorDescription
+                    }
+                }
+            } catch {
+                Task { @MainActor [weak self] in
+                    guard let self, self.folderCheckGeneration == generation else { return }
+                    self.isCheckingFolder = false
+                    self.selectedFolderURL = nil
+                    self.alertMessage = save ? error.localizedDescription : ExternalStorageError.invalidBookmark.errorDescription
+                }
+            }
         }
     }
 
@@ -373,6 +407,7 @@ final class HomeViewModel: ObservableObject {
 
     private func beginScan() {
         isScanningVideos = true
+        if case .months = pickerFilter { pickerFilter = .all }
         hasCompletedScan = false
         listVisibleLimit = 20
         showSelectedOnly = false
@@ -380,6 +415,7 @@ final class HomeViewModel: ObservableObject {
         selectedKnownSizeCount = 0
         selectedTotalKnownBytes = 0
         lastMigrationResult = nil
+        latestAttempt = nil
         copyItems = []
         copySessionStartedAt = nil
         isMigrationSessionVisible = false
@@ -412,9 +448,11 @@ final class HomeViewModel: ObservableObject {
 
     private func applyLargestSelection(count: Int) {
         guard permissionState.canReadLibrary else { return }
-        pendingTopNSelection = nil
+        pendingTopNSelection = count
         Task {
             await prefetchSizesForAllScannedVideosIfNeeded()
+            guard pendingTopNSelection == count else { return }
+            pendingTopNSelection = nil
             let ids = selectionRulesService.topNAssetIDsBySize(
                 n: count,
                 videos: videos,
@@ -430,21 +468,6 @@ final class HomeViewModel: ObservableObject {
                 )
             }
         }
-    }
-
-    private func refreshDriveCapacity() {
-        guard let folderURL = selectedFolderURL else {
-            driveCapacity = VolumeCapacitySnapshot()
-            return
-        }
-        // Resource values on a document-picker URL stay empty unless the security scope is held.
-        let started = folderURL.startAccessingSecurityScopedResource()
-        defer {
-            if started {
-                folderURL.stopAccessingSecurityScopedResource()
-            }
-        }
-        driveCapacity = volumeCapacityReader.snapshot(at: folderURL)
     }
 
     // MARK: - Selection (M4)
@@ -474,6 +497,32 @@ final class HomeViewModel: ObservableObject {
         selectedVideoIDs.removeAll()
         selectedKnownSizeCount = 0
         selectedTotalKnownBytes = 0
+    }
+
+    /// History only restores a selection. Each video must pass a fresh copy and verification.
+    func selectUnfinished(_ record: MigrationHistoryRecord) -> Bool {
+        guard !isMigrating, !isDeleting, permissionState.canReadLibrary, !isScanningVideos else {
+            alertMessage = L10n.tr("Wait for the Photos scan and check library access.")
+            return false
+        }
+        let wanted = record.unfinishedAssetIDs
+        let available = wanted.intersection(videos.map(\.id))
+        guard !available.isEmpty else {
+            alertMessage = VideoMigrationError.assetNotFound.localizedDescription
+            return false
+        }
+        pendingTopNSelection = nil
+        pickerFilter = .all
+        copyItems = []
+        lastMigrationResult = nil
+        latestAttempt = nil
+        migrationGeneration += 1
+        selectedVideoIDs = available
+        recomputeSelectedSizeTotals()
+        if available.count < wanted.count {
+            alertMessage = L10n.tr("%d selected, %d no longer accessible in Photos.", available.count, wanted.count - available.count)
+        }
+        return true
     }
 
     // MARK: - Sorting + Size (M9)
@@ -776,12 +825,26 @@ final class HomeViewModel: ObservableObject {
         }
         isMigrationSessionVisible = true
         lastMigrationResult = nil
+        retryNumber = 0
         runMigration(assetIDs: assetIDs)
     }
 
-    /// Copies only size-mismatched items, then size-checks those copies again.
-    /// IDs that are not currently mismatches are ignored.
     func recopyMismatchedFiles(assetIDs: [String]? = nil) {
+        let requested = assetIDs.map { Set($0) }
+        let ids = CopyDeletionPolicy.mismatchAssetIDs(in: copyItems)
+        retryCopies(ids.filter { requested?.contains($0) ?? true })
+    }
+
+    func retryFailedFiles() {
+        let ids = copyItems.compactMap { item -> String? in
+            if case .failed = item.status { return item.assetID }
+            return nil
+        }
+        retryCopies(ids)
+    }
+
+    private func retryCopies(_ ids: [String]) {
+        guard !ids.isEmpty else { return }
         guard !isMigrating, !isDeleting else { return }
         guard permissionState.canReadLibrary else {
             alertMessage = L10n.tr("Photo access is required before migrating videos.")
@@ -796,57 +859,35 @@ final class HomeViewModel: ObservableObject {
             return
         }
 
-        let mismatched = CopyDeletionPolicy.mismatchAssetIDs(in: copyItems)
-        let requested = assetIDs ?? mismatched
-        let ids = requested.filter { mismatched.contains($0) }
-        guard !ids.isEmpty else { return }
-
         isMigrationSessionVisible = true
-        removeCopiedFiles(for: ids)
         let idSet = Set(ids)
         for index in copyItems.indices where idSet.contains(copyItems[index].assetID) {
             copyItems[index].status = .pending
             copyItems[index].actualBytes = nil
+            copyItems[index].destinationURL = nil
         }
+        retryNumber += 1
         runMigration(assetIDs: ids)
-    }
-
-    /// Drops the previous mismatched copies so the next export can write a fresh file under the same name.
-    private func removeCopiedFiles(for assetIDs: [String]) {
-        guard let folderURL = selectedFolderURL else { return }
-        let started = folderURL.startAccessingSecurityScopedResource()
-        defer {
-            if started {
-                folderURL.stopAccessingSecurityScopedResource()
-            }
-        }
-        let folderPath = folderURL.standardizedFileURL.path
-        let ids = Set(assetIDs)
-        for item in copyItems where ids.contains(item.assetID) {
-            guard let destinationURL = item.destinationURL else { continue }
-            let path = destinationURL.standardizedFileURL.path
-            // Only remove a file we previously wrote inside the chosen folder.
-            guard path == folderPath || path.hasPrefix(folderPath + "/") else { continue }
-            try? FileManager.default.removeItem(at: destinationURL)
-        }
     }
 
     func stopMigration() {
         guard isMigrating else { return }
-        migrationGeneration += 1
         migrationTask?.cancel()
-        migrationTask = nil
         isMigrating = false
         for index in copyItems.indices {
             if case .copying = copyItems[index].status {
                 copyItems[index].status = .pending
             }
         }
+        rebuildLastMigrationResult()
     }
 
     func postponeOriginalDeletion() {
         guard !isMigrating, !isDeleting else { return }
         isMigrationSessionVisible = false
+        // Leave only unfinished items selected for a subsequent copy or folder change.
+        selectedVideoIDs = Set(copyItems.filter { !$0.status.isVerified }.map(\.assetID))
+        recomputeSelectedSizeTotals()
     }
 
     var shouldShowMigrationSession: Bool {
@@ -878,6 +919,9 @@ final class HomeViewModel: ObservableObject {
     }
 
     var deleteOriginalsButtonTitle: String {
+        if lastMigrationResult?.destinationIssue != nil {
+            return L10n.tr("Delete originals (available after verification)")
+        }
         if !copyItems.isEmpty {
             let eligibility = copyEligibility
             // Stay on the unavailable label for the whole copy, including files already size-checked.
@@ -911,13 +955,19 @@ final class HomeViewModel: ObservableObject {
         )
     }
 
-    private func runMigration(assetIDs: [String]) {
+    private func runMigration(assetIDs requested: [String]) {
         guard let folderURL = selectedFolderURL else { return }
-        guard !assetIDs.isEmpty else { return }
+        guard !requested.isEmpty else { return }
 
-        migrationTask?.cancel()
+        // Keep the selected order within each group and use the existing scan hints.
+        let assetIDs = requested.filter { !cloudOnlyAssetIDs.contains($0) }
+            + requested.filter(cloudOnlyAssetIDs.contains)
+        let previous = migrationTask
+        previous?.cancel()
         migrationGeneration += 1
         let generation = migrationGeneration
+        let attemptNumber = retryNumber
+        latestAttempt = nil
         copySessionStartedAt = now()
         isMigrating = true
         migrationProgress = MigrationProgress(
@@ -928,16 +978,27 @@ final class HomeViewModel: ObservableObject {
         )
 
         migrationTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            await self.videoMigrationService.migrateVideoAssetIDs(assetIDs, to: folderURL) { [weak self] progress in
+            // A stopped writer can still be cleaning up its last staging file.
+            await previous?.value
+            guard let self, !Task.isCancelled else { return }
+            await self.videoMigrationService.migrateVideoAssetIDs(
+                assetIDs, to: folderURL, retryNumber: attemptNumber
+            ) { [weak self] progress in
                 Task { @MainActor in
-                    guard let self, self.migrationGeneration == generation else { return }
+                    guard let self, self.migrationGeneration == generation, self.isMigrating else { return }
                     self.applyMigrationProgress(progress)
                 }
             } onResult: { [weak self] result in
                 Task { @MainActor in
                     guard let self, self.migrationGeneration == generation else { return }
-                    self.finishMigration(result, scopedAssetIDs: assetIDs)
+                    self.latestAttempt = result.report
+                    if self.isMigrating {
+                        self.finishMigration(result, scopedAssetIDs: assetIDs)
+                    }
+                    if let reason = result.historySaveError {
+                        let warning = L10n.tr("Could not save migration history. %@", reason)
+                        self.alertMessage = [self.alertMessage, warning].compactMap { $0 }.joined(separator: "\n")
+                    }
                 }
             }
         }
@@ -968,6 +1029,7 @@ final class HomeViewModel: ObservableObject {
     }
 
     private func finishMigration(_ result: MigrationRunResult, scopedAssetIDs: [String]) {
+        migrationGeneration += 1
         let allowed = Set(scopedAssetIDs)
         for success in result.successes where allowed.contains(success.assetID) {
             updateCopyItem(success.assetID) { item in
@@ -991,7 +1053,7 @@ final class HomeViewModel: ObservableObject {
                 item.status = .mismatch(expected: mismatch.expectedBytes, actual: mismatch.actualBytes)
                 item.destinationURL = mismatch.destinationURL
                 item.expectedBytes = mismatch.expectedBytes
-                item.actualBytes = mismatch.actualBytes
+                item.actualBytes = mismatch.fileWasMissing ? nil : mismatch.actualBytes
                 if item.displayName == item.assetID {
                     let name = mismatch.destinationURL.lastPathComponent
                     if !name.isEmpty {
@@ -1003,19 +1065,34 @@ final class HomeViewModel: ObservableObject {
         for failure in result.failures where allowed.contains(failure.assetID) {
             updateCopyItem(failure.assetID) { item in
                 item.status = .failed(failure.message)
+                if let name = failure.displayName { item.displayName = name }
+            }
+        }
+        let pending = Set(result.pendingAssetIDs)
+        for index in copyItems.indices where pending.contains(copyItems[index].assetID) {
+            if !copyItems[index].status.isFinished {
+                copyItems[index].status = .pending
             }
         }
 
         isMigrating = false
         migrationTask = nil
         rebuildLastMigrationResult()
+        lastMigrationResult?.destinationIssue = result.destinationIssue
+        lastMigrationResult?.pendingAssetIDs = result.pendingAssetIDs
         recordLastMigrationSummaryIfNeeded()
 
-        if result.failureCount > 0 {
+        if let issue = result.destinationIssue {
+            folderCheckGeneration += 1
+            isCheckingFolder = false
+            isFolderWritable = false
+            driveCapacity = VolumeCapacitySnapshot()
+            alertMessage = issue
+        } else if result.failureCount > 0, let batch = lastMigrationResult {
             alertMessage = L10n.tr(
                 "Migration completed with failures: %d success, %d failed.",
-                result.successCount,
-                result.failureCount
+                batch.successCount,
+                batch.failureCount
             )
         }
     }
@@ -1039,10 +1116,10 @@ final class HomeViewModel: ObservableObject {
                     destinationURL: url,
                     expectedBytes: expected,
                     actualBytes: actual,
-                    fileWasMissing: false
+                    fileWasMissing: item.actualBytes == nil
                 ))
             case .failed(let message):
-                failures.append(.init(assetID: item.assetID, message: message))
+                failures.append(.init(assetID: item.assetID, message: message, displayName: item.displayName))
             case .pending, .copying:
                 break
             }
@@ -1075,6 +1152,7 @@ final class HomeViewModel: ObservableObject {
     // MARK: - Deletion (M7)
 
     var deletableAssetIDs: [String] {
+        guard lastMigrationResult?.destinationIssue == nil else { return [] }
         if !copyItems.isEmpty {
             return copyEligibility.deletableAssetIDs
         }
@@ -1087,7 +1165,7 @@ final class HomeViewModel: ObservableObject {
 
     /// Delete stays off until every file in the batch has finished size verification, and at least one file matched.
     var isDeleteEnabled: Bool {
-        if isDeleting || isMigrating { return false }
+        if isDeleting || isMigrating || lastMigrationResult?.destinationIssue != nil { return false }
         if !copyItems.isEmpty {
             return copyEligibility.isDeleteEnabled
         }
@@ -1100,7 +1178,7 @@ final class HomeViewModel: ObservableObject {
     }
 
     func deleteMigratedOriginals() {
-        guard !isDeleting else { return }
+        guard !isDeleting, !isMigrating, lastMigrationResult?.destinationIssue == nil else { return }
         guard permissionState.canDeleteFromLibrary else {
             alertMessage = L10n.tr("Full Photos access is required to delete videos.")
             return
@@ -1155,17 +1233,6 @@ final class HomeViewModel: ObservableObject {
     func dismissDeletionResult() {
         deletionResultModel?.cancelPendingRemeasure()
         deletionResultModel = nil
-    }
-
-    private func loadSavedFolderIfExists() {
-        do {
-            if let folderURL = try externalStorageService.resolveSavedFolderURL() {
-                selectedFolderURL = folderURL
-                isFolderWritable = externalStorageService.validateFolderWritable(folderURL)
-            }
-        } catch {
-            alertMessage = ExternalStorageError.invalidBookmark.errorDescription
-        }
     }
 
     private func addToSelection(_ ids: Set<String>) {

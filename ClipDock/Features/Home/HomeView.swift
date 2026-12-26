@@ -5,8 +5,13 @@ struct HomeView: View {
     @State private var isShowingFolderPicker = false
     @State private var isShowingFailures = false
     @State private var isShowingAbout = false
+    @State private var retryFromHistory: MigrationHistoryRecord?
+    @State private var pendingReview: CopyReview?
+    @State private var copyReview: CopyReview?
     @State private var isShowingPicker = false
+    @State private var isShowingMonths = false
     @State private var isShowingDriveDetails = false
+    @State private var isShowingWiFi = false
     @State private var showFolderPickerAfterDetails = false
     @State private var didRevealInitialPicker = false
     @State private var thumbnailProvider = PhotoKitVideoThumbnailProvider()
@@ -50,6 +55,13 @@ struct HomeView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .onChange(of: viewModel.isMigrating) { _, isMigrating in
+            UIApplication.shared.isIdleTimerDisabled = isMigrating
+            WiFiBackup.shared.setUSBActive(isMigrating)
+        }
+        .sheet(isPresented: $isShowingWiFi) {
+            WiFiBackupView(home: viewModel)
+        }
         .sheet(isPresented: $isShowingFolderPicker) {
             FolderPickerView {
                 viewModel.setSelectedFolder($0)
@@ -63,8 +75,36 @@ struct HomeView: View {
                 isShowingFailures = false
             }
         }
-        .sheet(isPresented: $isShowingAbout) {
+        .sheet(isPresented: $isShowingAbout, onDismiss: {
+            if let pendingReview {
+                copyReview = pendingReview
+                self.pendingReview = nil
+                return
+            }
+            guard let record = retryFromHistory else { return }
+            retryFromHistory = nil
+            if viewModel.selectUnfinished(record) { openPickerIfAllowed() }
+        }) {
             aboutSheet
+        }
+        .sheet(item: $copyReview) { review in
+            CopyReviewView(review: review) {
+                viewModel.scanVideos()
+                viewModel.alertMessage = L10n.tr("Deleted %d original video(s).", review.assetIDs.count)
+            }
+        }
+        .task {
+            // A local launch can open a specific history review. The view requires
+            // a new comparison and explicit confirmation before any deletion.
+            guard let id = ProcessInfo.processInfo.environment["CLIPDOCK_REVIEW_ID"] else { return }
+            do {
+                let records = try await Task.detached { try MigrationHistoryStore().load() }.value
+                if let record = records.first(where: { $0.id.uuidString == id }), !viewModel.isMigrating {
+                    copyReview = CopyReview(record: record, history: records)
+                }
+            } catch {
+                viewModel.alertMessage = error.localizedDescription
+            }
         }
         .sheet(isPresented: $isShowingDriveDetails) {
             driveDetailsSheet
@@ -129,8 +169,11 @@ struct HomeView: View {
             }
         }
         .onAppear {
-            viewModel.loadInitialDataIfNeeded()
-            viewModel.refreshCapacitySnapshots()
+            if viewModel.hasLoadedInitialData {
+                viewModel.refreshCapacitySnapshots()
+            } else {
+                viewModel.loadInitialDataIfNeeded()
+            }
             // Navigation may ignore a destination that starts presented. Flip once so the picker is on screen.
             guard showsPickerOnFirstAppear, !didRevealInitialPicker else { return }
             didRevealInitialPicker = true
@@ -165,6 +208,7 @@ struct HomeView: View {
                     storageSection
                     pickButtons
                     driveCard
+                    WiFiBackupCard { isShowingWiFi = true }
                     if let summary = viewModel.lastMigrationSummary {
                         lastMigrationCard(summary)
                     }
@@ -366,7 +410,7 @@ struct HomeView: View {
     }
 
     private var driveStatusColor: Color {
-        if viewModel.selectedFolderURL != nil && !viewModel.isFolderWritable {
+        if !viewModel.isCheckingFolder && viewModel.selectedFolderURL != nil && !viewModel.isFolderWritable {
             return HomePalette.warning
         }
         return HomePalette.muted
@@ -402,7 +446,7 @@ struct HomeView: View {
                         Text(L10n.tr("Recheck Folder Access"))
                     }
                     .buttonStyle(HomeFillButtonStyle(fill: HomePalette.secondaryButton, foreground: HomePalette.text))
-                    .disabled(viewModel.selectedFolderURL == nil)
+                    .disabled(viewModel.selectedFolderURL == nil || viewModel.isCheckingFolder)
 
                     Button {
                         showFolderPickerAfterDetails = true
@@ -457,6 +501,12 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 14) {
                 pickerHeader
                 pickerChips
+                if !viewModel.isFolderWritable {
+                    Button(viewModel.isCheckingFolder ? L10n.tr("Checking folder…") : L10n.tr("Choose External Folder")) {
+                        isShowingFolderPicker = true
+                    }
+                    .disabled(viewModel.isCheckingFolder)
+                }
 
                 ScrollView {
                     if viewModel.isScanningVideos && viewModel.videos.isEmpty {
@@ -492,6 +542,14 @@ struct HomeView: View {
         .toolbarBackground(.visible, for: .navigationBar)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             MigrationActionBar(viewModel: viewModel, isShowingFailures: $isShowingFailures)
+        }
+        .sheet(isPresented: $isShowingMonths) {
+            MonthPickerView(
+                summaries: viewModel.monthSummaries,
+                initialSelection: viewModel.pickerFilter.selectedMonths,
+                onApply: { viewModel.selectPickerChip(.months($0)) },
+                onDone: { isShowingMonths = false }
+            )
         }
     }
 
@@ -529,31 +587,43 @@ struct HomeView: View {
     }
 
     private var pickerChips: some View {
-        HStack(spacing: 6) {
-            ForEach(PickerFilterChip.allCases) { chip in
-                pickerChip(chip)
+        let filter = viewModel.pickerFilter
+        let isByMonth = !filter.selectedMonths.isEmpty
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                Button {
+                    isShowingMonths = true
+                } label: {
+                    Label(isByMonth ? filter.title : L10n.tr("Select by Month"), systemImage: "calendar")
+                }
+                .disabled(viewModel.monthSummaries.isEmpty)
+                .buttonStyle(PickerChipStyle(isActive: isByMonth))
+                ForEach(PickerFilterChip.shortcuts(for: viewModel.monthSummaries), id: \.self) { chip in
+                    Button(chip.title) {
+                        viewModel.selectPickerChip(chip)
+                    }
+                    .buttonStyle(PickerChipStyle(isActive: filter == chip))
+                }
             }
-            Spacer(minLength: 0)
         }
     }
 
-    private func pickerChip(_ chip: PickerFilterChip) -> some View {
-        let isActive = viewModel.pickerFilter == chip
-        return Button {
-            viewModel.selectPickerChip(chip)
-        } label: {
-            Text(verbatim: chip.title)
-                .font(.system(size: 12))
+    private struct PickerChipStyle: ButtonStyle {
+        let isActive: Bool
+
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .font(.system(size: 13))
                 .foregroundStyle(isActive ? Color.black : HomePalette.muted)
                 .padding(.horizontal, 10)
-                .padding(.vertical, 5)
+                .padding(.vertical, 8)
                 .background(
                     isActive ? HomePalette.text : HomePalette.secondaryButton,
                     in: Capsule()
                 )
+                .opacity(configuration.isPressed ? 0.7 : 1)
+                .accessibilityAddTraits(isActive ? .isSelected : AccessibilityTraits())
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isActive ? .isSelected : AccessibilityTraits())
     }
 
     private var aboutSheet: some View {
@@ -565,6 +635,15 @@ struct HomeView: View {
                         .foregroundStyle(.secondary)
 
                     LabeledContent(L10n.tr("App Version"), value: appVersionText)
+                    NavigationLink(L10n.tr("View Migration History")) {
+                        HistoryView { review in
+                            pendingReview = review
+                            isShowingAbout = false
+                        } onSelectUnfinished: { record in
+                            retryFromHistory = record
+                            isShowingAbout = false
+                        }
+                    }
                 }
                 Section {
                     Link(

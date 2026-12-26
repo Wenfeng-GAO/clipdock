@@ -15,18 +15,26 @@ struct MigrationSizeMismatch: Sendable, Hashable {
     let actualBytes: Int64
     /// True when the destination file was missing, so `actualBytes` is not a measured size.
     let fileWasMissing: Bool
+    var displayName: String? = nil
 }
 
 struct MigrationItemFailure: Sendable, Hashable {
     let assetID: String
     let message: String
+    var displayName: String? = nil
+    var stage: String? = nil
 }
 
 struct MigrationRunResult: Sendable {
-    let successes: [MigrationItemSuccess]
-    let failures: [MigrationItemFailure]
+    var successes: [MigrationItemSuccess]
+    var failures: [MigrationItemFailure]
     /// Copied files whose destination size did not match the source. These are never deleted.
     var sizeMismatches: [MigrationSizeMismatch] = []
+    var historySaveError: String? = nil
+    var report: MigrationHistoryRecord? = nil
+    /// Queued originals and cancelled in-flight work without a final outcome.
+    var pendingAssetIDs: [String] = []
+    var destinationIssue: String? = nil
 
     var successCount: Int { successes.count }
     var failureCount: Int { failures.count }

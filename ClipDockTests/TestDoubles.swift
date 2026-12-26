@@ -13,7 +13,7 @@ final class MockPhotoPermissionService: PhotoPermissionServicing {
     }
 }
 
-final class MockExternalStorageService: ExternalStorageServicing {
+final class MockExternalStorageService: ExternalStorageServicing, @unchecked Sendable {
     var resolvedURL: URL?
     var validateWritableResult: Bool = true
     var saveBookmarkError: Error?
@@ -83,6 +83,7 @@ final class MockVideoLibraryService: VideoLibraryServicing {
 
 final class MockVideoMigrationService: VideoMigrating {
     private(set) var migrateCalls: [([String], URL)] = []
+    private(set) var retryNumbers: [Int] = []
     var resultToReturn: MigrationRunResult = .init(successes: [], failures: [])
     var progressUpdatesToEmit: [MigrationProgress] = []
     var completionDelayNanoseconds: UInt64 = 0
@@ -90,10 +91,12 @@ final class MockVideoMigrationService: VideoMigrating {
     func migrateVideoAssetIDs(
         _ assetIDs: [String],
         to targetFolderURL: URL,
+        retryNumber: Int,
         progress: @escaping @Sendable (MigrationProgress) -> Void,
         onResult: @escaping @Sendable (MigrationRunResult) -> Void
     ) async {
         migrateCalls.append((assetIDs, targetFolderURL))
+        retryNumbers.append(retryNumber)
         if progressUpdatesToEmit.isEmpty {
             progress(.init(completed: assetIDs.count, total: assetIDs.count, currentFilename: nil, isIndeterminate: false))
         } else {
@@ -118,13 +121,10 @@ final class MockPhotoDeletionService: PhotoDeleting {
     }
 }
 
-final class MockVolumeCapacityReader: VolumeCapacityReading {
+final class MockVolumeCapacityReader: VolumeCapacityReading, @unchecked Sendable {
     var snapshotByPath: [String: VolumeCapacitySnapshot] = [:]
     var fallback = VolumeCapacitySnapshot()
-    private(set) var requestedPaths: [String] = []
-
     func snapshot(at url: URL) -> VolumeCapacitySnapshot {
-        requestedPaths.append(url.path)
         return snapshotByPath[url.path] ?? fallback
     }
 }

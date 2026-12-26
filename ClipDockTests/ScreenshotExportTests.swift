@@ -226,7 +226,6 @@ final class ScreenshotExportTests: XCTestCase {
             deviceVolumeURL: deviceURL,
             lastMigrationSummaryStore: store
         )
-        viewModel.setSelectedFolder(folder)
         return viewModel
     }
 

@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.wenfeng.clipdock.wifi</string>
+	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
@@ -22,10 +26,18 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Scan the pairing code on your Mac for Wi-Fi backup.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Connect to your paired Mac to back up videos over Wi-Fi.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>ClipDock needs permission to delete migrated videos from your photo library.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>ClipDock needs access to scan and export videos from your photo library.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>processing</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
 </dict>

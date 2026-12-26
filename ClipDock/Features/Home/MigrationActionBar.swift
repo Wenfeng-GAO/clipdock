@@ -7,13 +7,12 @@ struct MigrationActionBar: View {
     @Binding var isShowingFailures: Bool
 
     var body: some View {
-        let canDelete = viewModel.isDeleteEnabled
-        let shouldHoldStartForDelete = canDelete
+        let canDelete = viewModel.isDeleteEnabled && viewModel.selectedVideoIDs.isEmpty
         let canStart = !viewModel.isMigrating &&
+            !viewModel.isDeleting &&
             !viewModel.selectedVideoIDs.isEmpty &&
             viewModel.selectedFolderURL != nil &&
-            viewModel.isFolderWritable &&
-            !shouldHoldStartForDelete
+            viewModel.isFolderWritable
 
         let total = viewModel.pickerRunningTotal
         let copyLooksEnabled = canStart || viewModel.isMigrating
@@ -177,14 +176,14 @@ struct MigrationFailuresView: View {
                 } else {
                     ForEach(failures, id: \.self) { f in
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(f.assetID)
+                            Text(f.displayName ?? f.assetID)
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                             Text(f.message)
                                 .font(.callout)
                             Button(L10n.tr("Copy Error")) {
-                                UIPasteboard.general.string = "\(f.assetID)\n\(f.message)"
+                                UIPasteboard.general.string = "\(f.displayName ?? f.assetID)\n\(f.message)"
                             }
                             .font(.footnote)
                         }

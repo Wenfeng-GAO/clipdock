@@ -3,7 +3,14 @@ import XCTest
 
 final class PickerFilterChipTests: XCTestCase {
     func testChipOrderMatchesThePickerRow() {
-        XCTAssertEqual(PickerFilterChip.allCases, [.top20, .year2024, .year2025, .all])
+        let summaries: [MonthSummary] = [
+            .init(key: .yearMonth(year: 2024, month: 1), count: 2),
+            .init(key: .yearMonth(year: 2026, month: 12), count: 1),
+            .init(key: .yearMonth(year: 2026, month: 1), count: 3),
+            .init(key: .yearMonth(year: 2025, month: 1), count: 1),
+            .init(key: .unknown, count: 2),
+        ]
+        XCTAssertEqual(PickerFilterChip.shortcuts(for: summaries), [.all, .top20, .year(2026), .year(2025), .year(2024)])
         XCTAssertEqual(HomeLibrarySummary.defaultTopN, 20)
     }
 
@@ -32,19 +39,19 @@ final class PickerFilterChipTests: XCTestCase {
         ]
 
         XCTAssertEqual(
-            PickerFilterChip.visibleVideos(videos, chip: .year2024, calendar: utcPlus8).map(\.id),
+            PickerFilterChip.visibleVideos(videos, chip: .year(2024), calendar: utcPlus8).map(\.id),
             ["mid24", "early"]
         )
         XCTAssertEqual(
-            PickerFilterChip.visibleVideos(videos, chip: .year2024, calendar: utc).map(\.id),
+            PickerFilterChip.visibleVideos(videos, chip: .year(2024), calendar: utc).map(\.id),
             ["eve", "mid24"]
         )
         XCTAssertEqual(
-            PickerFilterChip.visibleVideos(videos, chip: .year2025, calendar: utcPlus8).map(\.id),
+            PickerFilterChip.visibleVideos(videos, chip: .year(2025), calendar: utcPlus8).map(\.id),
             ["eve", "mid25"]
         )
         XCTAssertEqual(
-            PickerFilterChip.visibleVideos(videos, chip: .year2025, calendar: utc).map(\.id),
+            PickerFilterChip.visibleVideos(videos, chip: .year(2025), calendar: utc).map(\.id),
             ["mid25"]
         )
     }
@@ -193,9 +200,9 @@ final class PickerFilterSelectionTests: XCTestCase {
             video("in2025", seconds: 1_735_689_600),
         ]
         vm.selectedVideoIDs = ["in2025"]
-        vm.selectPickerChip(.year2024)
+        vm.selectPickerChip(.year(2024))
 
-        XCTAssertEqual(vm.pickerFilter, .year2024)
+        XCTAssertEqual(vm.pickerFilter, .year(2024))
         XCTAssertEqual(vm.selectedVideoIDs, ["in2025"])
         let shown = vm.pickerVisibleVideos(calendar: utc).map(\.id)
         XCTAssertEqual(shown, ["in2024"])
@@ -224,7 +231,45 @@ final class PickerFilterSelectionTests: XCTestCase {
         XCTAssertEqual(vm.selectedVideoIDs, ["a", "b", "c"])
     }
 
-    func testDriveFreeTextHiddenWhenCapacityUnknown() {
+    func testMonthSelectionReplacesTop20AndCopiesOnlyReviewedVideosAcrossYears() async {
+        let library = MockVideoLibraryService()
+        let migration = MockVideoMigrationService()
+        library.fetchVideosResult = [
+            video("dec", seconds: 1_735_689_599),
+            video("jan", seconds: 1_735_689_600),
+            video("cloud", seconds: 1_735_689_601),
+            video("other", seconds: 1_740_000_000),
+            VideoAssetSummary(id: "unknown", creationDate: .distantPast, duration: 1, pixelWidth: 1, pixelHeight: 1)
+        ]
+        library.fetchSizesResult = ["dec": 5, "jan": 7, "other": 99]
+        let vm = HomeViewModel(
+            videoLibraryService: library, videoMigrationService: migration,
+            selectionRulesService: SelectionRulesService(calendar: utc)
+        )
+        vm.permissionState = .limited
+        vm.selectedFolderURL = FileManager.default.temporaryDirectory
+        vm.isFolderWritable = true
+        vm.scanVideos()
+        await TestWait.until { @MainActor in vm.hasCompletedScan }
+        vm.selectPickerChip(.top20)
+        vm.selectPickerChip(.months([.yearMonth(year: 2025, month: 1)]))
+        await Task.yield()
+        XCTAssertEqual(vm.selectedVideoIDs, ["jan", "cloud"])
+        XCTAssertEqual(vm.selectedTotalKnownBytes, 7)
+        XCTAssertEqual(vm.selectedKnownSizeCount, 1)
+        XCTAssertEqual(Set(vm.pickerVisibleVideos(calendar: utc).map(\.id)), ["jan", "cloud"])
+
+        vm.selectPickerChip(.months([.yearMonth(year: 2024, month: 12), .yearMonth(year: 2025, month: 1)]))
+        XCTAssertEqual(vm.selectedVideoIDs, ["dec", "jan", "cloud"])
+        vm.toggleSelection(for: "jan")
+        XCTAssertEqual(vm.selectedTotalKnownBytes, 5)
+        XCTAssertEqual(vm.pickerVisibleVideos(calendar: utc).map(\.id), ["jan", "dec", "cloud"])
+        vm.startMigration()
+        await TestWait.until { @MainActor in !vm.isMigrating }
+        XCTAssertEqual(migration.migrateCalls.map(\.0), [["dec", "cloud"]])
+    }
+
+    func testDriveFreeTextHiddenWhenCapacityUnknown() async {
         let folder = URL(fileURLWithPath: "/Volumes/SanDisk")
         let reader = MockVolumeCapacityReader()
         reader.snapshotByPath[folder.path] = VolumeCapacitySnapshot(name: "SanDisk", totalBytes: 500, availableBytes: nil)
@@ -232,6 +277,7 @@ final class PickerFilterSelectionTests: XCTestCase {
         XCTAssertNil(vm.pickerDriveFreeText)
 
         vm.setSelectedFolder(folder)
+        await TestWait.until { @MainActor in !vm.isCheckingFolder }
         XCTAssertNil(vm.pickerDriveFreeText)
 
         reader.snapshotByPath[folder.path] = VolumeCapacitySnapshot(
@@ -240,6 +286,7 @@ final class PickerFilterSelectionTests: XCTestCase {
             availableBytes: 212_000_000_000
         )
         vm.rescanFolderAccess()
+        await TestWait.until { @MainActor in !vm.isCheckingFolder }
         XCTAssertEqual(vm.pickerDriveFreeText, PickerTrayText.driveFreeText(freeBytes: 212_000_000_000))
     }
 

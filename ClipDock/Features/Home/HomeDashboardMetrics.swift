@@ -150,7 +150,14 @@ enum LastMigrationSummaryText {
         if summary.verifiedCount == summary.totalCount, summary.totalCount > 0 {
             return L10n.tr("Size verified")
         }
-        return L10n.tr("%d size mismatch(es)", summary.totalCount - summary.verifiedCount)
+        var issues: [String] = []
+        if summary.totalCount > summary.copiedCount {
+            issues.append(L10n.tr("%d failed", summary.totalCount - summary.copiedCount))
+        }
+        if summary.copiedCount > summary.verifiedCount {
+            issues.append(L10n.tr("%d size mismatch(es)", summary.copiedCount - summary.verifiedCount))
+        }
+        return issues.joined(separator: " · ")
     }
 }
 
