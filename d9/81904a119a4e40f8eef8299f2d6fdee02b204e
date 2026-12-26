@@ -1,0 +1,32 @@
+Receiver/build.sh
+  s_b3f60349954b52::t_6ac8095cb055fd 10-11,13-14
+Receiver/Mac/ClipDockReceiver.swift
+  s_b3f60349954b52::t_6ac8095cb055fd 178-181
+ClipDock/Services/WiFi/WiFiLifecycle.swift
+  s_b3f60349954b52::t_6ac8095cb055fd 13-14
+Receiver/Mac/Info.plist
+  s_b3f60349954b52::t_6ac8095cb055fd 11-12
+ClipDock/Services/WiFi/WiFiBackup.swift
+  s_b3f60349954b52::t_6ac8095cb055fd 28,273,320,324-340,428-431,443,458,485-487
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "d981904a119a4e40f8eef8299f2d6fdee02b204e",
+  "prompts": {},
+  "sessions": {
+    "s_b3f60349954b52": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ab58-db8b-7030-b0a3-d9a6b5e6e35c",
+        "model": "codex/gpt-6.3-astra"
+      },
+      "human_author": "恒拙 <hengzhuo.gwf@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_107b088cb014cc": 27,
+    "t_6ac8095cb055fd": 27,
+    "t_d2aa8f964f113a": 27
+  }
+}
