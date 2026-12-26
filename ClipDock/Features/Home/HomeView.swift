@@ -11,6 +11,7 @@ struct HomeView: View {
     @State private var isShowingPicker = false
     @State private var isShowingMonths = false
     @State private var isShowingDriveDetails = false
+    @State private var isShowingWiFi = false
     @State private var showFolderPickerAfterDetails = false
     @State private var didRevealInitialPicker = false
     @State private var thumbnailProvider = PhotoKitVideoThumbnailProvider()
@@ -56,6 +57,10 @@ struct HomeView: View {
         .preferredColorScheme(.dark)
         .onChange(of: viewModel.isMigrating) { _, isMigrating in
             UIApplication.shared.isIdleTimerDisabled = isMigrating
+            WiFiBackup.shared.setUSBActive(isMigrating)
+        }
+        .sheet(isPresented: $isShowingWiFi) {
+            WiFiBackupView(home: viewModel)
         }
         .sheet(isPresented: $isShowingFolderPicker) {
             FolderPickerView {
@@ -203,6 +208,7 @@ struct HomeView: View {
                     storageSection
                     pickButtons
                     driveCard
+                    WiFiBackupCard { isShowingWiFi = true }
                     if let summary = viewModel.lastMigrationSummary {
                         lastMigrationCard(summary)
                     }

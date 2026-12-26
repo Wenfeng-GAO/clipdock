@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: 5.0
-    CURRENT_PROJECT_VERSION: 16
+    CURRENT_PROJECT_VERSION: 17
     MARKETING_VERSION: 1.1
     CODE_SIGN_STYLE: Automatic
 configs:
@@ -18,8 +18,6 @@ targets:
     platform: iOS
     sources:
       - path: ClipDock
-    resources:
-      - path: ClipDock/Resources
     info:
       path: ClipDock/Info.plist
       properties:
@@ -29,6 +27,12 @@ targets:
         LSRequiresIPhoneOS: true
         NSPhotoLibraryUsageDescription: ClipDock needs access to scan and export videos from your photo library.
         NSPhotoLibraryAddUsageDescription: ClipDock needs permission to delete migrated videos from your photo library.
+        NSCameraUsageDescription: Scan the pairing code on your Mac for Wi-Fi backup.
+        NSLocalNetworkUsageDescription: Connect to your paired Mac to back up videos over Wi-Fi.
+        UIBackgroundModes:
+          - processing
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.wenfeng.clipdock.wifi
         UILaunchScreen: {}
     settings:
       base:

@@ -20,6 +20,28 @@ If Photos access is already allowed, the scan starts without asking again. **Cop
 
 若相册权限已经允许，扫描会直接开始，不再询问。至少选中 1 个视频且文件夹可写之前，**拷到 U 盘** 不可用。大小校验完成前，删除按钮是 **删除原片（校验完成后可用）**。之后会询问 **删除原视频？**，按钮为 **删除** 和 **取消**。
 
+## Wi-Fi Backup / Wi-Fi 备份
+
+Pair on the same local network. Open ClipDock Receiver on the Mac, select a folder and click Start receiving. Open Wi-Fi Backup on iPhone, scan the code and allow Local Network access. The pairing key also works with the Paste button. Keep it private. Use Reset pairing on the Mac to revoke it.
+
+请让 iPhone 和 Mac 连到同一局域网。在 Mac 上打开 ClipDock Receiver，选好外接盘目录，点「开始接收」。在手机首页打开「Wi-Fi 备份」，扫码并允许本地网络访问。也可以复制配对密钥后在手机上点「粘贴」。请妥善保管密钥，需要撤销时在 Mac 上点「重置配对」。
+
+Choose new videos captured since pairing or all videos available to the app. Back up by month sends only the chosen months. To include originals stored in iCloud, enable the download option. Downloads can use extra phone storage. Wi-Fi backup keeps originals in Photos.
+
+备份范围默认为配对后拍摄的视频，也可选择相册中全部可访问的视频。「按月份备份」只发送所选月份。需要备份仅在 iCloud 中的原片时，请开启下载选项，手机需要额外的临时空间。Wi-Fi 备份会保留相册原片。
+
+Enable Back up while charging. Leave the Mac open with the receiver running. iOS chooses when background work runs. For a charging trigger, in Shortcuts → Automation choose Charger → Is Connected → Run Immediately, then add the ClipDock action Start charging backup. You can also start manually on battery. After a force quit, reopen ClipDock.
+
+打开「充电时自动备份」，保持 Mac 开盖、接收端运行。iOS 决定具体后台运行时间。要在插电时触发，请在「快捷指令 → 自动化」中选择「充电器 → 已连接 → 立即运行」，添加 ClipDock 的「开始充电备份」。手动备份也可以在电池供电时启动。若手动强制退出 App，请重新打开。
+
+Transfers require Wi-Fi with Low Data Mode off. If pairing fails, check local network permissions and allow the receiver through the Mac firewall on your trusted network. Reconnect missing drives and restart receiving. Resume backup continues from acknowledged parts. Refresh the pairing code for a renewed key, or unpair first to switch destinations.
+
+传输需要 Wi-Fi，并关闭该网络的低数据模式。配对失败时，检查本地网络权限和 Mac 防火墙是否允许接收端在可信网络中接入。若硬盘掉线，请重新接盘并启动接收端，点「继续备份」从已确认的分块续传。密钥更新后可重新扫码，切换到另一个接收目录前请先解除原配对。
+
+Backups are grouped by month. The phone remembers completed videos, so manually moving a file on the Mac does not cause another upload. Check Backup errors for recent failures. A USB migration takes priority over Wi-Fi work.
+
+视频按拍摄月份归档。手机会记住已经完成的视频，手动移动 Mac 上的文件不会触发重新上传。「备份错误记录」可以查看最近的失败原因。U 盘迁移会优先执行。
+
 ## Troubleshooting / 常见问题
 
 ### A) Migration fails with permission error / 迁移提示无权限

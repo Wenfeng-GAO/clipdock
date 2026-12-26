@@ -1,3 +1,5 @@
 "NSPhotoLibraryUsageDescription" = "ClipDock needs access to scan and export videos from your photo library.";
 "NSPhotoLibraryAddUsageDescription" = "ClipDock needs permission to delete migrated videos from your photo library.";
+"NSCameraUsageDescription" = "Scan the pairing code on your Mac for Wi-Fi backup.";
+"NSLocalNetworkUsageDescription" = "Connect to your paired Mac to back up videos over Wi-Fi.";
 

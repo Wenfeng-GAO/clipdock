@@ -10,6 +10,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  mac-receiver:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: Receiver/server/go.mod
+          cache: false
+      - name: Test receiver and build Mac application
+        run: |
+          go -C Receiver/server test -race ./...
+          bash Receiver/build.sh
+
   build-test:
     runs-on: macos-latest
     timeout-minutes: 45

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MonthPickerView: View {
     let summaries: [MonthSummary]
+    let instructions: String
     let onApply: (Set<MonthKey>) -> Void
     let onDone: () -> Void
 
@@ -10,10 +11,12 @@ struct MonthPickerView: View {
     init(
         summaries: [MonthSummary],
         initialSelection: Set<MonthKey> = [],
+        instructions: String = L10n.tr("Applying replaces your selection with all videos from these months."),
         onApply: @escaping (Set<MonthKey>) -> Void,
         onDone: @escaping () -> Void
     ) {
         self.summaries = summaries
+        self.instructions = instructions
         self.onApply = onApply
         self.onDone = onDone
         _selection = State(initialValue: initialSelection)
@@ -24,7 +27,7 @@ struct MonthPickerView: View {
         let count = summaries.filter { selection.contains($0.key) }.reduce(0) { $0 + $1.count }
         NavigationStack {
             List {
-                Text(L10n.tr("Applying replaces your selection with all videos from these months."))
+                Text(instructions)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 ForEach(grouped.yearGroups) { group in

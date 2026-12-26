@@ -1,3 +1,5 @@
 "NSPhotoLibraryUsageDescription" = "ClipDock 需要访问你的相册以扫描并导出视频。";
 "NSPhotoLibraryAddUsageDescription" = "ClipDock 需要权限在你确认后删除已迁移的视频，以释放存储空间。";
+"NSCameraUsageDescription" = "扫描 Mac 接收端的二维码，配对后可通过 Wi-Fi 备份。";
+"NSLocalNetworkUsageDescription" = "连接已配对的 Mac，通过本地 Wi-Fi 备份视频。";
 

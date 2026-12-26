@@ -235,12 +235,15 @@ struct VideoMigrationService: VideoMigrating {
         return try await drive.copyOriginal(at: temp, to: destination, expectedBytes: expected ?? bytes, profiler: profiler)
     }
 
-    private static func originalVideo(for asset: PHAsset, progress: @escaping @Sendable (Double) -> Void) async throws -> AVURLAsset? {
+    static func originalVideo(
+        for asset: PHAsset, allowNetwork: Bool = true,
+        progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> AVURLAsset? {
         let manager = PHImageManager.default()
         return try await photoRequest(cancel: { manager.cancelImageRequest($0) }) { completion in
             let options = PHVideoRequestOptions()
             options.version = .original
-            options.isNetworkAccessAllowed = true
+            options.isNetworkAccessAllowed = allowNetwork
             options.progressHandler = { fraction, _, _, _ in progress(fraction) }
             return manager.requestAVAsset(forVideo: asset, options: options) { video, _, info in
                 if info?[PHImageCancelledKey] as? Bool == true {
