@@ -1,0 +1,166 @@
+ClipDock/Resources/zh-Hans.lproj/InfoPlist.strings
+  s_b3f60349954b52::t_b38c043095d164 3-4
+Receiver/Mac/Info.plist
+  s_b3f60349954b52::t_85d1370082bfbd 1-24
+.github/workflows/ios-ci.yml
+  s_b3f60349954b52::t_56e734dcab4bf8 13-26
+ClipDock/Resources/zh-Hans.lproj/Localizable.strings
+  s_b3f60349954b52::t_1f2a63e676512b 272-274
+  s_b3f60349954b52::t_974816c40eaadd 266,275-336
+  s_b3f60349954b52::t_fefa87527232db 267-271
+ClipDock/Services/WiFi/WiFiPair.swift
+  s_b3f60349954b52::t_7d6a0c1c1f50b7 35,110,123
+  s_b3f60349954b52::t_20d5347a50f160 97,103
+  s_b3f60349954b52::t_89c66e7252d749 1-34,36-96,98-102,104-109,111-122,124-131
+docs/app-store/privacy-policy.html
+  s_b3f60349954b52::t_638d8f987faa92 18,21-22,25-26,54-57,68-69
+Receiver/server/store_test.go
+  s_b3f60349954b52::t_39ff325a1bf573 1-5,8,10-19,21-23,25,27-35,37-47,51-55,57-73,75-77,79-84,86-87,89-91,107,122,124-125,131-136,138,146,148,155-158,179-181,183,186-187,191-193,198-200,204-206,287
+  s_b3f60349954b52::t_476266bba2f7e6 24,26,36,48-50,56,74,78,85,88,92-106,108-121,123,126-130,137,139-145,147,149-154,159-169,171-172,176-178,182,184-185,188-190,194-197,201-203,207-220,286
+  s_b3f60349954b52::t_2a353b4af2bd8e 258,263,269-271,281-284
+  s_b3f60349954b52::t_98d0720fca3c02 6-7,9,20,170,173-175,221-257,259-262,264-268,272-280,285
+Receiver/build.sh
+  s_b3f60349954b52::t_81e4c3b99c9d1b 1-5,7-12,17-19
+  s_b3f60349954b52::t_5b089edef5cc4c 13-14
+  s_b3f60349954b52::t_2778190222a62d 6,15-16
+ClipDockTests/WiFiBackupTests.swift
+  s_b3f60349954b52::t_198d9872d6c164 1-134
+Receiver/Mac/ClipDockReceiver.swift
+  s_b3f60349954b52::t_dcbfaa23ddb669 1-48,50-139,153-268,270-274,276-292
+  s_b3f60349954b52::t_2778190222a62d 49,269
+  s_b3f60349954b52::t_fea000cd22683c 140-152,275
+ClipDock/Services/Migration/VideoMigrationService.swift
+  s_b3f60349954b52::t_b38c043095d164 238-241,246
+Receiver/server/main.go
+  s_b3f60349954b52::t_6a06769b547258 33-34,38,58-63,179,226,233-235,265
+  s_b3f60349954b52::t_5b089edef5cc4c 217-220,222
+  s_b3f60349954b52::t_f4c48dc3922d10 1-32,35-37,39-57,64-178,180-195,205-216,221,224-225,227-232,236-264,266-268
+  s_b3f60349954b52::t_5ec38dc763d231 223
+  s_b3f60349954b52::t_fea000cd22683c 196-204
+ClipDock/Info.plist
+  s_b3f60349954b52::t_a83b22cf8e3116 5-8,29-32,37-40
+ClipDock/Services/WiFi/WiFiLedger.swift
+  s_b3f60349954b52::t_6691cec7d61518 1-54,68-71,73-84,86-88,90-101,103-107,112-115,118-151,155-210
+  s_b3f60349954b52::t_3e910cadf1a1db 72,116-117
+  s_b3f60349954b52::t_7d6a0c1c1f50b7 55,58-67,85,102,152-154
+  s_b3f60349954b52::t_ae7eca4c47d063 56-57,108-111
+  s_b3f60349954b52::t_20d5347a50f160 89
+ClipDock/Features/WiFi/WiFiBackupView.swift
+  s_b3f60349954b52::t_aab53ec65687b4 1-14,16-177,196-255,259-270,273,275-281
+  s_b3f60349954b52::t_4b78d3ed0440b4 178-195
+  s_b3f60349954b52::t_20d5347a50f160 15,256-258,271-272,274
+ClipDock/Services/WiFi/WiFiTransport.swift
+  s_b3f60349954b52::t_f0f03514d23dc5 1-88
+README.md
+  s_b3f60349954b52::t_56e734dcab4bf8 11-12,40-59
+  s_b3f60349954b52::t_71edf60d2fc316 60
+Receiver/server/publish_darwin.go
+  s_b3f60349954b52::t_b59d412a9810f3 1-34
+project.yml
+  s_b3f60349954b52::t_b38c043095d164 9,30-35
+ClipDock/Features/Home/HomeView.swift
+  s_b3f60349954b52::t_cfb692ebd1b670 14,60-63,211
+ClipDock/Features/Home/RulePickers/MonthPickerView.swift
+  s_b3f60349954b52::t_cfb692ebd1b670 5,14,19,30
+docs/app-store/support.html
+  s_b3f60349954b52::t_e523f28ff8d756 38-49
+ClipDock/Resources/en.lproj/InfoPlist.strings
+  s_b3f60349954b52::t_b38c043095d164 3-4
+Receiver/server/store.go
+  s_b3f60349954b52::t_b22da62fb1ff57 21-22,24-25,59
+  s_b3f60349954b52::t_5d9d86ca402857 1-20,23,26-58,60-213,221-253,258-268
+  s_b3f60349954b52::t_fea000cd22683c 214-220,254-257
+Receiver/server/go.mod
+  s_b3f60349954b52::t_dbb07347a81730 1-3
+ClipDock/Services/WiFi/WiFiLifecycle.swift
+  s_b3f60349954b52::t_e78a90df36eb32 1-55
+docs/app-store/privacy-policy.md
+  s_b3f60349954b52::t_638d8f987faa92 3,7,9,13,15,45-52,61-63
+  s_b3f60349954b52::t_628af377a3e17a 64
+ClipDock/Resources/en.lproj/Localizable.strings
+  s_b3f60349954b52::t_fefa87527232db 267-271
+  s_b3f60349954b52::t_974816c40eaadd 266,275-336
+  s_b3f60349954b52::t_1f2a63e676512b 272-274
+ClipDock/ClipDockApp.swift
+  s_b3f60349954b52::t_5da1e993f2b042 5-7,12-13
+  s_b3f60349954b52::t_927513df215211 14
+docs/app-store/support.md
+  s_b3f60349954b52::t_e523f28ff8d756 23-44
+ClipDock/Features/WiFi/PairingScanner.swift
+  s_b3f60349954b52::t_43a80baeb39685 1-87
+ClipDock/Services/WiFi/WiFiOriginal.swift
+  s_b3f60349954b52::t_6cf6d7ee76f6ea 1-138
+ClipDock/Services/WiFi/WiFiBackup.swift
+  s_b3f60349954b52::t_87974901f10718 1-31,33-62,65,67-81,83-116,118,120-124,130-140,142,144-151,156-157,159-166,168,175-180,183-221,223-240,242-251,253-258,260-272,274-292,294-317,334-343,348-352,354,356-358,361-368,371-374,376-388,390-440,449-462,464-488,490-493
+  s_b3f60349954b52::t_20d5347a50f160 158,167,222,252,259,293,353,355,447,489
+  s_b3f60349954b52::t_ae7eca4c47d063 32,63-64,66,117,119,125-129,141,143,152-155,169-174,181-182,241,273,318-333,344-347,359-360,369-370,375,389,441-446,448,463
+  s_b3f60349954b52::t_4b78d3ed0440b4 82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "4bb9743e734c2bef0daa93590a3fd9244be20f8e",
+  "prompts": {},
+  "sessions": {
+    "s_b3f60349954b52": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ab58-db8b-7030-b0a3-d9a6b5e6e35c",
+        "model": "codex/gpt-6.3-astra"
+      },
+      "human_author": "恒拙 <hengzhuo.gwf@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_198d9872d6c164": 27,
+    "t_1f2a63e676512b": 27,
+    "t_20d5347a50f160": 27,
+    "t_2778190222a62d": 27,
+    "t_2a353b4af2bd8e": 27,
+    "t_2cf01439ceccc7": 27,
+    "t_39ff325a1bf573": 27,
+    "t_3e910cadf1a1db": 27,
+    "t_43a80baeb39685": 27,
+    "t_457c9544ac260a": 27,
+    "t_476266bba2f7e6": 27,
+    "t_4b78d3ed0440b4": 27,
+    "t_56e734dcab4bf8": 27,
+    "t_5b089edef5cc4c": 27,
+    "t_5d9d86ca402857": 27,
+    "t_5da1e993f2b042": 27,
+    "t_5ec38dc763d231": 27,
+    "t_638d8f987faa92": 27,
+    "t_6691cec7d61518": 27,
+    "t_6a06769b547258": 27,
+    "t_6cf6d7ee76f6ea": 27,
+    "t_78bb9adb8c5c14": 27,
+    "t_7911e5c34417d6": 27,
+    "t_7b2618d43b9c87": 27,
+    "t_7d6a0c1c1f50b7": 27,
+    "t_7d726407facab8": 27,
+    "t_81e4c3b99c9d1b": 27,
+    "t_85d1370082bfbd": 27,
+    "t_87974901f10718": 27,
+    "t_89c66e7252d749": 27,
+    "t_8f1b470899abd8": 27,
+    "t_974816c40eaadd": 27,
+    "t_98d0720fca3c02": 27,
+    "t_a83b22cf8e3116": 27,
+    "t_aab53ec65687b4": 27,
+    "t_ae7eca4c47d063": 27,
+    "t_b22da62fb1ff57": 27,
+    "t_b38c043095d164": 27,
+    "t_b59d412a9810f3": 27,
+    "t_cb07e1a9888afa": 27,
+    "t_cfb692ebd1b670": 27,
+    "t_d8edf3855526ff": 27,
+    "t_dbb07347a81730": 27,
+    "t_dcbfaa23ddb669": 27,
+    "t_e523f28ff8d756": 27,
+    "t_e78a90df36eb32": 27,
+    "t_f0f03514d23dc5": 27,
+    "t_f4c48dc3922d10": 27,
+    "t_fea000cd22683c": 27,
+    "t_fefa87527232db": 27
+  }
+}
