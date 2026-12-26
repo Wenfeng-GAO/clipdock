@@ -10,8 +10,8 @@ final class ClipDockDelegate: NSObject, UIApplicationDelegate {
         let backup = WiFiBackup.shared
         BGTaskScheduler.shared.register(forTaskWithIdentifier: WiFiBackup.processingID, using: .main) { task in
             let pass = Task { @MainActor in
-                await backup.backgroundPass()
-                task.setTaskCompleted(success: !Task.isCancelled)
+                let success = await backup.processWhileCharging()
+                task.setTaskCompleted(success: success)
             }
             task.expirationHandler = {
                 pass.cancel()

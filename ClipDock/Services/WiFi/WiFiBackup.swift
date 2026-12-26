@@ -25,6 +25,7 @@ final class WiFiBackup: ObservableObject {
     private var monitor: NWPathMonitor?
     private var batteryObserver: NSObjectProtocol?
     private var worker: Task<Void, Never>?
+    private var original: WiFiOriginal?
     private var restoring = false
     private var skipped: Set<String> = []
     private var completions: [String: () -> Void] = [:]
@@ -269,6 +270,7 @@ final class WiFiBackup: ObservableObject {
         generation += 1
         worker?.cancel()
         worker = nil
+        original = nil
         preparing = false
         endHandoff()
         let cancelled = Set(state.tickets.keys)
@@ -315,7 +317,25 @@ final class WiFiBackup: ObservableObject {
     func expire() {
         // URLSession can keep transferring files already handed to the system.
         worker?.cancel()
+        original = nil
         endHandoff()
+    }
+
+    /// Use the processing window for subsequent refills when more than one
+    /// window of files is queued. The daemon can finish the last window alone.
+    func processWhileCharging() async -> Bool {
+        await backgroundPass()
+        while mayRun && powered && !Task.isCancelled {
+            if let worker {
+                await worker.value
+            } else if !state.tickets.isEmpty && state.nextPart(excluding: skipped) != nil {
+                do { try await Task.sleep(for: .seconds(2)) }
+                catch { return false }
+            } else {
+                break
+            }
+        }
+        return !Task.isCancelled && state.lastError == nil && problem == nil
     }
 
     /// Finish preparing the current window when the user locks the screen.
@@ -397,7 +417,6 @@ final class WiFiBackup: ObservableObject {
     }
 
     private func fillWindow(pair: WiFiPair, session: URLSession) async throws {
-        var original: WiFiOriginal?
         // Bounded disk use on the phone. Multiple jobs per wake reduce the
         // background session's relaunch rate limiter on long overnight runs.
         while mayRun, state.tickets.count < 16,
@@ -406,7 +425,10 @@ final class WiFiBackup: ObservableObject {
             let part: WiFiPart
             do {
                 if original?.video.assetID != next.assetID {
-                    original = try await WiFiOriginal.open(id: next.assetID, allowCloud: state.allowCloud, storage: storage)
+                    original = nil
+                    let prepared = try await WiFiOriginal.open(id: next.assetID, allowCloud: state.allowCloud, storage: storage)
+                    try Task.checkCancellation()
+                    original = prepared
                 }
                 guard let original else { throw WiFiFailure.unavailable }
                 part = try await original.stage(next.index, in: storage)
@@ -418,6 +440,7 @@ final class WiFiBackup: ObservableObject {
                 }
                 skipped.insert(next.assetID)
                 let name = original?.video.assetID == next.assetID ? original?.displayName : nil
+                original = nil
                 state.recordFailure([name, WiFiFailure.message(error)].compactMap { $0 }.joined(separator: " · "))
                 try persist()
                 continue
@@ -432,6 +455,7 @@ final class WiFiBackup: ObservableObject {
                 task.taskDescription = part.id.uuidString
                 task.countOfBytesClientExpectsToSend = part.video.size(of: part.index)
                 task.resume()
+                if part.index + 1 == part.video.partCount { original = nil }
             } catch {
                 state.tickets.removeValue(forKey: part.id.uuidString)
                 VideoMigrationService.removeTemporaryFile(file)
@@ -458,6 +482,9 @@ final class WiFiBackup: ObservableObject {
             if let error { throw error }
             let published = try ticket.receipt(response, for: pair)
             try state.acknowledge(key, published: published)
+            if state.verified[ticket.video.assetID] != nil && original?.video.assetID == ticket.video.assetID {
+                original = nil
+            }
             try persist()
             if state.pending.isEmpty { schedule() }
             deferSkippedIfIdle()

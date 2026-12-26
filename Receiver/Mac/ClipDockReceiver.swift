@@ -175,7 +175,10 @@ private struct ReceiverView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             HStack(spacing: 12) {
-                Image("AppIcon").resizable().frame(width: 44, height: 44).clipShape(RoundedRectangle(cornerRadius: 10))
+                if let icon = NSImage(named: "AppIcon") {
+                    Image(nsImage: icon).resizable().frame(width: 44, height: 44)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
                 VStack(alignment: .leading, spacing: 3) {
                     Text("ClipDock").font(.title2.weight(.semibold))
                     Text(label("Wi-Fi receiver", "Wi-Fi 接收端")).foregroundStyle(.secondary)

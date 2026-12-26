@@ -8,6 +8,8 @@
     <string>ClipDock Receiver</string>
     <key>CFBundleExecutable</key>
     <string>ClipDockReceiver</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon.icns</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
